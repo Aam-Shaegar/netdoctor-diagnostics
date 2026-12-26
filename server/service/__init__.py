@@ -113,7 +113,12 @@ class Service:
             for report in reports:
                 report["summary"] = self.vault.open(report.pop("body"))
             tx.audit(actor.org, actor.user, "case.read", case.id)
-            return {"case": case, "reports": reports, "events": tx.history(case)}
+            return {
+                "case": case,
+                "reports": reports,
+                "events": tx.history(case),
+                "incidents": tx.linked_incidents(case, self.now()),
+            }
 
     def issue(self, token: str, case_id: UUID, seconds: int) -> dict[str, Any]:
         self.limit("issue", token, 20)

@@ -21,9 +21,11 @@ from .partner import PartnerHTTP
 from .service import Service, utc
 from .service.accounting import AccountingService
 from .service.dispatch import Integration
+from .service.operations import Operations
 from .transport import routes
 from .transport.accounting import routes as accounting_routes
 from .transport.dispatch import routes as dispatch_routes
+from .transport.operations import routes as operations_routes
 
 MAX_BYTES = 131_072
 DEPENDENCY_ERRORS = (
@@ -115,6 +117,7 @@ def create(
     app.include_router(accounting_routes(AccountingService(service)))
     partner = PartnerHTTP.load(partners)
     app.include_router(dispatch_routes(Integration(service, partner)))
+    app.include_router(operations_routes(Operations(service, partner)))
     return app
 
 

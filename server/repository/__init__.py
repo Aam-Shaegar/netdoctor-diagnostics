@@ -7,13 +7,14 @@ import psycopg
 from ..domain import Actor, Case, Grant, Receipt, Role, Staff, StoredReport
 from .accounting import Accounting
 from .dispatch import DispatchQueries
+from .operations import OperationsQueries
 
 
 def millis(when: datetime) -> int:
     return int(when.timestamp() * 1000)
 
 
-class Queries(Accounting, DispatchQueries):
+class Queries(Accounting, DispatchQueries, OperationsQueries):
     def __init__(self, conn: psycopg.Connection[tuple[Any, ...]]):
         self.conn = conn
 
@@ -65,7 +66,7 @@ class Queries(Accounting, DispatchQueries):
             "SELECT s.org,s.staff_id,u.role,s.id,s.stepped_until "
             "FROM sessions s JOIN staff u ON (u.org,u.id)=(s.org,s.staff_id) "
             "JOIN organizations o ON o.id=s.org WHERE s.token_hash=%s AND s.revoked_at IS NULL "
-            "AND s.expires_at>%s AND u.enabled AND o.enabled FOR SHARE OF s,u,o",
+            "AND s.expires_at>%s AND u.enabled AND o.enabled FOR SHARE OF s,u FOR KEY SHARE OF o",
             (digest, now),
         ).fetchone()
         if not row:

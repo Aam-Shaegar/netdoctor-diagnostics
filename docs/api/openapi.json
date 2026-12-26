@@ -188,6 +188,56 @@
         "title": "Credentials",
         "type": "object"
       },
+      "Employee": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "nodes": {
+            "items": {
+              "enum": [
+                "alpha",
+                "beta"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "title": "Nodes",
+            "type": "array"
+          },
+          "reassign_to": {
+            "anyOf": [
+              {
+                "format": "uuid4",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reassign To"
+          },
+          "revision": {
+            "maximum": 2000000000.0,
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "revision",
+          "nodes",
+          "role",
+          "enabled"
+        ],
+        "title": "Employee",
+        "type": "object"
+      },
       "Envelope": {
         "additionalProperties": false,
         "properties": {
@@ -249,6 +299,31 @@
           "reference"
         ],
         "title": "ImportRequest",
+        "type": "object"
+      },
+      "Incident": {
+        "additionalProperties": false,
+        "properties": {
+          "hour_utc": {
+            "maximum": 1139568.0,
+            "minimum": 0.0,
+            "title": "Hour Utc",
+            "type": "integer"
+          },
+          "node": {
+            "enum": [
+              "alpha",
+              "beta"
+            ],
+            "title": "Node",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "hour_utc"
+        ],
+        "title": "Incident",
         "type": "object"
       },
       "Interval": {
@@ -610,6 +685,105 @@
         "title": "Permission",
         "type": "object"
       },
+      "PolicyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_clients": {
+            "items": {
+              "pattern": "^[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Allowed Clients",
+            "type": "array"
+          },
+          "grant_seconds": {
+            "maximum": 600.0,
+            "minimum": 30.0,
+            "title": "Grant Seconds",
+            "type": "integer"
+          },
+          "integration": {
+            "title": "Integration",
+            "type": "boolean"
+          },
+          "line_minor": {
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Line Minor",
+            "type": "integer"
+          },
+          "minute_minor": {
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Minute Minor",
+            "type": "integer"
+          },
+          "monthly_cap": {
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Monthly Cap",
+            "type": "integer"
+          },
+          "nodes": {
+            "items": {
+              "enum": [
+                "alpha",
+                "beta"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "title": "Nodes",
+            "type": "array"
+          },
+          "pilot": {
+            "title": "Pilot",
+            "type": "boolean"
+          },
+          "report_days": {
+            "maximum": 14.0,
+            "minimum": 1.0,
+            "title": "Report Days",
+            "type": "integer"
+          },
+          "revision": {
+            "maximum": 2000000000.0,
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "setup_minor": {
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Setup Minor",
+            "type": "integer"
+          },
+          "visit_minor": {
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Visit Minor",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "nodes",
+          "grant_seconds",
+          "report_days",
+          "monthly_cap",
+          "pilot",
+          "setup_minor",
+          "line_minor",
+          "minute_minor",
+          "visit_minor",
+          "allowed_clients",
+          "integration"
+        ],
+        "title": "PolicyRequest",
+        "type": "object"
+      },
       "Receipt": {
         "properties": {
           "expires_ms": {
@@ -633,6 +807,32 @@
         ],
         "title": "Receipt",
         "type": "object"
+      },
+      "Restore": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "maximum": 2000000000.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "Restore",
+        "type": "object"
+      },
+      "Role": {
+        "enum": [
+          "agent",
+          "engineer",
+          "supervisor",
+          "admin"
+        ],
+        "title": "Role",
+        "type": "string"
       },
       "Series": {
         "additionalProperties": false,
@@ -1020,6 +1220,131 @@
           }
         ],
         "summary": "Outcomes"
+      }
+    },
+    "/api/v1/incidents": {
+      "get": {
+        "operationId": "network_api_v1_incidents_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Network Api V1 Incidents Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Network"
+      },
+      "post": {
+        "operationId": "register_api_v1_incidents_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Incident"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Register Api V1 Incidents Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Register"
+      }
+    },
+    "/api/v1/incidents/{incident}/restore": {
+      "post": {
+        "operationId": "restore_api_v1_incidents__incident__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "incident",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Incident",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Restore"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Restore Api V1 Incidents  Incident  Restore Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Restore"
       }
     },
     "/api/v1/integration": {
@@ -1529,6 +1854,135 @@
           }
         },
         "summary": "Login"
+      }
+    },
+    "/api/v1/settings": {
+      "get": {
+        "operationId": "settings_api_v1_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Settings Api V1 Settings Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Settings"
+      },
+      "put": {
+        "operationId": "configure_api_v1_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Configure Api V1 Settings Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Configure"
+      }
+    },
+    "/api/v1/staff/{user}": {
+      "put": {
+        "operationId": "employee_api_v1_staff__user__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Employee"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Employee Api V1 Staff  User  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Employee"
       }
     },
     "/health/live": {

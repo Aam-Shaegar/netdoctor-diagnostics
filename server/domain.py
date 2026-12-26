@@ -142,3 +142,28 @@ class PartnerFault(Exception):
         self.code = code
         self.permanent = permanent
         super().__init__(code)
+
+
+@dataclass(frozen=True)
+class Policy:
+    revision: int
+    report_days: int
+    grant_seconds: int
+    monthly_cap: int
+    pilot: bool
+    setup_minor: int
+    line_minor: int
+    minute_minor: int
+    visit_minor: int
+    nodes: list[str]
+    allowed_clients: list[str]
+    integration: bool
+
+
+@dataclass(frozen=True)
+class StaffChange:
+    revision: int
+    role: Role
+    enabled: bool
+    nodes: list[str]
+    reassign_to: UUID | None
