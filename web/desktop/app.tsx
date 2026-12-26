@@ -1,0 +1,270 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Activity,
+  History as HistoryIcon,
+  LockKeyhole,
+  ShieldCheck,
+  X,
+} from "lucide-react";
+import {
+  execute,
+  type State,
+  type HistoryItem,
+  type Report,
+  type Command,
+  elapsed,
+} from "./types";
+import { Start } from "./Start";
+import { Live } from "./Live";
+import { History } from "./History";
+import { Result } from "./Result";
+import "../shared.css";
+import "./style.css";
+
+type Page = "home" | "history" | "privacy" | "result";
+function App() {
+  const [page, setPage] = useState<Page>("home");
+  const [status, setStatus] = useState<State>();
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [report, setReport] = useState<Report>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const working = useRef(false);
+  const focus = useRef<HTMLElement>(null);
+  const active = status?.active;
+  const change = useCallback((p: Page) => {
+    setPage(p);
+    setError("");
+    focus.current?.scrollTo(0, 0);
+    focus.current?.focus({ preventScroll: true });
+  }, []);
+  const refresh = useCallback(async () => {
+    const items = await execute<HistoryItem[]>({ op: "history" });
+    setHistory(items);
+  }, []);
+  const run = useCallback(
+    async (command: Command) => {
+      if (working.current) return;
+      working.current = true;
+      setBusy(true);
+      setError("");
+      try {
+        if (command.op === "open" || command.op === "replay") {
+          const view = await execute<Report>(command);
+          setReport(view);
+          change("result");
+          if (command.op === "replay") await refresh();
+        } else {
+          const data = await execute<State>(command);
+          setStatus(data);
+          if (command.op === "begin") change("home");
+          if (command.op === "delete" || command.op === "stop") await refresh();
+          if (command.op === "delete") setReport(undefined);
+          if (command.op === "stop" && data.last) {
+            setReport(await execute<Report>({ op: "open", id: data.last }));
+            change("result");
+          }
+        }
+      } catch (e) {
+        setError(
+          command.op === "compare" && command.change === "cable"
+            ? "Кабельное подключение не обнаружено. Проверьте маршрут или выберите повтор без кабеля."
+            : String(e),
+        );
+      } finally {
+        working.current = false;
+        setBusy(false);
+      }
+    },
+    [refresh, change],
+  );
+  useEffect(() => {
+    let current = true;
+    async function sync() {
+      if (working.current) return;
+      try {
+        const data = await execute<State>({ op: "state" });
+        if (!current || working.current) return;
+        setStatus(data);
+        if (!data.active) {
+          await refresh();
+          if (active && data.last && current)
+            await run({ op: "open", id: data.last });
+        }
+      } catch (e) {
+        if (current) setError(String(e));
+      }
+    }
+    void sync();
+    const timer = setInterval(sync, active ? 1000 : 30000);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [Boolean(active), refresh, run]);
+  const navigation = [
+    {
+      id: "home",
+      label: active ? "Текущая проверка" : "Проверка",
+      Icon: Activity,
+    },
+    { id: "history", label: "История", Icon: HistoryIcon },
+    { id: "privacy", label: "Приватность", Icon: ShieldCheck },
+  ] as const;
+  return (
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <img src="./mark.svg" alt="" width="40" height="40" />
+          NetDoctor
+        </div>
+        <nav aria-label="Разделы">
+          {navigation.map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              aria-current={
+                page === id || (id === "home" && page === "result")
+                  ? "page"
+                  : undefined
+              }
+              onClick={() => change(id)}
+            >
+              <Icon />
+              {label}
+              {id === "history" && history.length > 0 && (
+                <span className="badge">{history.length}</span>
+              )}
+            </button>
+          ))}
+        </nav>
+        {active && (
+          <button className="record" onClick={() => change("home")}>
+            <span className="dot" />
+            {active.paused ? "Пауза" : "Идёт запись"} ·{" "}
+            {elapsed(active.elapsed_ms)}
+          </button>
+        )}
+        <div className="foot">
+          <LockKeyhole />
+          <b>Данные у вас</b>
+          <small>Передача отчёта только с вашего разрешения</small>
+        </div>
+      </aside>
+      <main ref={focus} tabIndex={-1}>
+        <div className="content">
+          <header className="top">
+            <span>Диагностика сети</span>
+            <button onClick={() => change("privacy")} className="status">
+              <ShieldCheck />
+              Локальный режим
+            </button>
+          </header>
+          {!!error && (
+            <div className="notice" role="alert">
+              {error}
+              <button aria-label="Скрыть ошибку" onClick={() => setError("")}>
+                <X />
+              </button>
+            </div>
+          )}
+          {status?.problem && (
+            <div className="notice" role="status">
+              {status.problem}
+            </div>
+          )}
+          {!status ? (
+            <div className="empty" role="status">
+              {error ? (
+                <button
+                  className="secondary"
+                  onClick={() => run({ op: "state" })}
+                >
+                  Повторить подключение
+                </button>
+              ) : (
+                "Открываем локальную историю…"
+              )}
+            </div>
+          ) : page === "history" ? (
+            <History
+              rows={history}
+              open={(id) => run({ op: "open", id })}
+              remove={(id) => run({ op: "delete", id })}
+              back={() => change("home")}
+            />
+          ) : page === "privacy" ? (
+            <>
+              <div className="intro">
+                <h1>Приватность</h1>
+                <p>
+                  Вы решаете, когда вести запись и кому показывать результат.
+                </p>
+              </div>
+              <section className="panel privacybox">
+                <h2>Что остаётся на устройстве</h2>
+                <p>
+                  Тип подключения, длительности, ответы, пропуски и ваши
+                  отметки. NetDoctor не читает содержимое трафика, историю
+                  сайтов и список приложений.
+                </p>
+                <p>
+                  Фоновая история хранит последние 10 минут и по минуте до и
+                  после отметки. Срок хранения сеанса — 24 часа от запуска.
+                  Старые сеансы удаляются при работе или открытии приложения.
+                </p>
+                <div className="buttons">
+                  <button
+                    className="secondary"
+                    onClick={() => change("history")}
+                  >
+                    Открыть историю и удалить записи
+                  </button>
+                  {active && (
+                    <button
+                      className="danger"
+                      onClick={() => run({ op: "stop" })}
+                    >
+                      Остановить сбор
+                    </button>
+                  )}
+                </div>
+                <h2>Контрольные запросы</h2>
+                <p>
+                  Во время замеров NetDoctor обращается к двум разрешённым
+                  узлам, разрешает контрольное имя и с вашего согласия проверяет
+                  шлюз. Получатель сетевого запроса видит адрес отправителя.
+                  Отчёт при этом не передаётся.
+                </p>
+                <h2>Отчёт для поддержки</h2>
+                <p>
+                  Сначала вы видите сводку. Для передачи нужен код обращения.
+                  Согласие на использование данных для обучения выбирается
+                  отдельно.
+                </p>
+              </section>
+            </>
+          ) : page === "result" && report ? (
+            <Result
+              key={report.session.id}
+              report={report}
+              again={() => change("home")}
+            />
+          ) : active ? (
+            <Live active={active} busy={busy} act={run} />
+          ) : (
+            <Start
+              lab={status.lab}
+              busy={busy}
+              history={history}
+              open={(id) => run({ op: "open", id })}
+              replay={() => run({ op: "replay" })}
+              begin={(settings) => run({ op: "begin", settings })}
+            />
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

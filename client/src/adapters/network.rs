@@ -75,6 +75,12 @@ impl Probes {
         })
     }
 
+    pub fn local_only(&self) -> bool {
+        self.points
+            .iter()
+            .any(|url| matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")))
+    }
+
     fn dns(&mut self) -> Probe {
         if let Some(rx) = self.resolver.take()
             && matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty))

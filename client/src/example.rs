@@ -24,7 +24,7 @@ pub fn replay_e8(utc_ms: u64) -> Result<Session> {
         for i in 0..180 {
             let at_ms = offset + i * SECOND;
             let lost = wifi && (78..96).contains(&i);
-            let delay = ((i * 13 + 5) % 17) as u32;
+            let delay = ((i * 7919 + 177 * i * i + 419) % 103 % 17) as u32;
             interval.record(Sample {
                 at_ms,
                 gateway: if lost {

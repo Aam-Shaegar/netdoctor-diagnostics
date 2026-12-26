@@ -49,7 +49,7 @@ pub struct Explanation {
 }
 
 pub struct ExplainEpisode<'a> {
-    pub predictor: &'a dyn LocalPredictor,
+    pub predictor: Option<&'a dyn LocalPredictor>,
     pub utc_ms: u64,
     pub recommendations: bool,
 }
@@ -57,7 +57,9 @@ pub struct ExplainEpisode<'a> {
 impl ExplainEpisode<'_> {
     fn assess(&self, window: &WindowStats, before: Option<&WindowStats>) -> (Advice, Prediction) {
         let mut advice = diagnose(window, before);
-        let prediction = self.predictor.predict(window, before, self.utc_ms);
+        let prediction = self.predictor.map_or(Prediction::Disabled, |model| {
+            model.predict(window, before, self.utc_ms)
+        });
         if !self.recommendations {
             advice.cause = None;
             advice.action = Action::Observe;

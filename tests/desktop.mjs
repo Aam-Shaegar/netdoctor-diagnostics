@@ -1,0 +1,157 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { chromium } from "playwright-core";
+
+const database = await mkdtemp(join(tmpdir(), "nd-e2e-"));
+const binary = join(
+  process.env.CARGO_TARGET_DIR ?? "target",
+  "debug",
+  process.platform === "win32" ? "netdoctor.exe" : "netdoctor",
+);
+const launch = () =>
+  spawn(binary, ["stdio"], {
+    env: { ...process.env, ND_LOCAL_DIR: database },
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+const app = launch();
+const lines = createInterface({ input: app.stdout })[Symbol.asyncIterator]();
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+const context = await browser.newContext({
+  viewport: { width: 1190, height: 814 },
+  locale: "ru-RU",
+});
+const page = await context.newPage();
+const outside = [];
+const errors = [];
+const commands = [];
+let last = Promise.resolve();
+const screenshot = async (name) => {
+  if (process.env.ND_CAPTURES)
+    await page.screenshot({
+      path: join(process.env.ND_CAPTURES, name + ".png"),
+      fullPage: true,
+    });
+};
+page.on("pageerror", (error) => errors.push(String(error)));
+page.setDefaultTimeout(7500);
+await page.route("**/*", (route) => {
+  const url = new URL(route.request().url());
+  if (
+    url.origin !== "https://netdoctor.invalid" ||
+    !["/", "/app.css", "/app.js", "/mark.svg"].includes(url.pathname)
+  ) {
+    outside.push(url.toString());
+    return route.abort();
+  }
+  return route.fulfill({
+    path: resolve(
+      "dist/desktop",
+      url.pathname === "/" ? "index.html" : url.pathname.slice(1),
+    ),
+  });
+});
+await page.exposeFunction("localRequest", async (input) => {
+  const call = last.then(async () => {
+    commands.push(input.op);
+    app.stdin.write(JSON.stringify(input) + "\n");
+    const line = await lines.next();
+    if (line.done) throw Error("Процесс ядра завершился");
+    const { error, value } = JSON.parse(line.value);
+    if (error) throw Error(error);
+    return value;
+  });
+  last = call.catch(() => undefined);
+  return call;
+});
+await page.addInitScript(() => {
+  window.__TAURI_INTERNALS__ = {
+    invoke: (cmd, { input }) => {
+      if (cmd !== "execute") throw Error("Неверная команда Tauri");
+      return window.localRequest(input);
+    },
+  };
+});
+const button = (name) => page.getByRole("button", { name, exact: true });
+const heading = (name) =>
+  page.getByRole("heading", { name, exact: true }).waitFor();
+const click = async (name) => button(name).click();
+try {
+  await page.goto("https://netdoctor.invalid/");
+  await heading("Проверка связи");
+  await screenshot("start");
+  await click("Раньше");
+  await click("Настроить наблюдение");
+  assert.equal(await page.getByRole("switch").isChecked(), true);
+  await page.getByRole("switch").uncheck();
+  await page.getByText("Пример E8").click();
+  await heading("Разбор эпизода");
+  await page.getByText(/По кабелю связь стабильна/).waitFor();
+  await page
+    .getByText(/18 из 180/)
+    .first()
+    .waitFor();
+  await page.getByText(/19 из 180/).waitFor();
+  await screenshot("episode");
+  await page.getByRole("combobox", { name: "Интервал" }).selectOption("1");
+  await click("Открыть отчёт");
+  await heading("Предпросмотр отчёта");
+  await page.getByText("Посмотреть точный состав отчёта").click();
+  assert.match(await page.locator("pre").innerText(), /diagnose.v1/);
+  await page.reload();
+  await page.getByRole("button", { name: /^История/ }).click();
+  await page.getByText(/Пример E8 ·/).click();
+  await heading("Разбор эпизода");
+  await page.getByRole("button", { name: /^История/ }).click();
+  await page.getByRole("button", { name: /Удалить сеанс/ }).click();
+  await click("Удалить запись");
+  await heading("Записей пока нет");
+  await click("К проверке");
+  await page.getByText("Разрешения и трафик").click();
+  await page.getByLabel(/Проверять текущий шлюз/).uncheck();
+  await click("Начать проверку");
+  await heading("Проверяем связь");
+  await button("Сейчас зависло").focus();
+  await page.keyboard.press("Enter");
+  await page.getByText(/Отметка сохранена/).waitFor();
+  await click("Пауза");
+  await heading("Пауза");
+  assert.ok(await button("Сейчас зависло").isDisabled());
+  await click("Продолжить");
+  await heading("Проверяем связь");
+  await click("Повтор без кабеля");
+  await click("Завершить");
+  await heading("Разбор эпизода");
+  await page
+    .getByText(/Нет разрешения/)
+    .first()
+    .waitFor();
+  await click("Новая проверка");
+  for (const [width, height] of [
+    [780, 610],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await screenshot("screen-" + width);
+  }
+  assert.equal(commands.includes("send"), false);
+  assert.deepEqual(outside, []);
+  assert.deepEqual(errors, []);
+  console.log(
+    "Desktop E2E OK",
+    commands.length,
+    "commands, 0 web requests outside app",
+  );
+} finally {
+  app.stdin.end();
+  await browser.close();
+  await rm(database, { recursive: true, force: true });
+}

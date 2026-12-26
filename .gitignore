@@ -61,3 +61,4 @@
 *.ico
 *.icns
 *.har
+src-tauri/icons/

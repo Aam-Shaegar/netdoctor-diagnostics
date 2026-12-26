@@ -1,5 +1,6 @@
 [workspace]
-members = ["client"]
+members = ["client", "src-tauri"]
+default-members = ["client"]
 resolver = "3"
 
 [profile.dev]

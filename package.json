@@ -1,0 +1,33 @@
+{
+  "name": "netdoctor-diagnostics",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.14"
+  },
+  "scripts": {
+    "build": "tsc --noEmit && node web/build.mjs",
+    "format": "prettier --write web",
+    "check": "prettier --check web && npm run build",
+    "icons": "tauri icon web/mark.svg --output src-tauri/icons",
+    "desktop": "npm run icons && tauri build --bundles app",
+    "tauri": "tauri",
+    "test:desktop": "cargo build --locked --bin netdoctor && node tests/desktop.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0",
+    "lucide-react": "1.96.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3"
+  }
+}

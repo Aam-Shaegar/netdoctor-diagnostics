@@ -114,7 +114,7 @@ fn start() -> Recorder {
 
 fn explain(session: &Session) -> Explanation {
     ExplainEpisode {
-        predictor: &Offline,
+        predictor: Some(&Offline),
         utc_ms: HOUR,
         recommendations: true,
     }

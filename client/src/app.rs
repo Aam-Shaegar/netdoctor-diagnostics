@@ -1,0 +1,203 @@
+use crate::adapters::{DeviceClock, Probes, SystemInterface};
+use crate::domain::*;
+use crate::example::replay_e8;
+use crate::repository::LocalDb;
+use crate::service::*;
+use crate::transport::Request;
+use serde_json::{Value, json};
+use std::path::Path;
+use uuid::Uuid;
+
+pub struct Desktop {
+    clock: DeviceClock,
+    interface: SystemInterface,
+    probes: Probes,
+    db: LocalDb,
+    active: Option<Recorder>,
+    last: Option<Uuid>,
+    problem: Option<String>,
+    due_ms: u64,
+    maintenance_ms: u64,
+}
+
+impl Desktop {
+    pub fn open(path: &Path) -> Result<Self> {
+        std::fs::create_dir_all(path).map_err(|_| Fault::Storage)?;
+        let clock = DeviceClock::default();
+        let interface = SystemInterface::default();
+        let mut db = LocalDb::open(&path.join("history.sqlite"))?;
+        let recovered = db.recover(clock.utc_ms())?;
+        Ok(Self {
+            clock,
+            probes: Probes::configured(&interface)?,
+            interface,
+            db,
+            active: None,
+            last: None,
+            problem: (recovered > 0).then(|| "Прерванная запись сохранена в истории".to_owned()),
+            due_ms: 0,
+            maintenance_ms: 0,
+        })
+    }
+
+    fn complete(&mut self) -> Result<()> {
+        let mut recorder = self.active.clone().ok_or(Fault::NotFound)?;
+        recorder.stop(&self.clock)?;
+        self.db.save(&recorder.session)?;
+        self.last = Some(recorder.session.id);
+        self.active = None;
+        Ok(())
+    }
+
+    fn measure(&mut self) -> Result<()> {
+        let Some(recorder) = &mut self.active else {
+            return Ok(());
+        };
+        if recorder.expired(&self.clock) {
+            return self.complete();
+        }
+        let now = self.clock.mono_ms();
+        if recorder.paused || now < self.due_ms {
+            return Ok(());
+        }
+        self.due_ms = now + recorder.period();
+        match recorder.observe(&self.clock, &mut self.interface, &mut self.probes) {
+            Err(Fault::Limit) => {
+                self.problem = Some(Fault::Limit.to_string());
+                return self.complete();
+            }
+            result => result?,
+        }
+        self.db.save(&recorder.session)
+    }
+
+    pub fn tick(&mut self) -> u64 {
+        if let Err(error) = self.measure() {
+            self.problem = Some(error.to_string());
+            if let Some(record) = &mut self.active
+                && !record.paused
+                && let Err(failure) = record.pause(&self.clock)
+            {
+                self.problem = Some(failure.to_string());
+            }
+        }
+        let now = self.clock.mono_ms();
+        if now >= self.maintenance_ms {
+            self.maintenance_ms = now + 60 * SECOND;
+            if let Err(error) = self.db.purge(self.clock.utc_ms()) {
+                self.problem = Some(error.to_string());
+            }
+        }
+        if self.active.is_some() {
+            self.due_ms.saturating_sub(now).clamp(200, 1_000)
+        } else {
+            1_000
+        }
+    }
+
+    fn state(&self) -> Value {
+        let active = self.active.as_ref().map(|r| {
+            json!({
+                "session": r.session,
+                "settings": r.settings,
+                "elapsed_ms": r.elapsed(&self.clock),
+                "spent": r.spent,
+                "paused": r.paused,
+                "load": r.load,
+            })
+        });
+        json!({"lab":self.probes.local_only(), "active": active, "last": self.last, "problem": self.problem})
+    }
+
+    fn view(&self, id: Uuid) -> Result<Value> {
+        let session = self.db.find(id, self.clock.utc_ms())?;
+        let explain = ExplainEpisode {
+            predictor: None,
+            utc_ms: self.clock.utc_ms(),
+            recommendations: true,
+        }
+        .run(&session)?;
+        Ok(
+            json!({"session": session, "summary": explain.summary, "predictions": explain.predictions}),
+        )
+    }
+
+    pub fn execute(&mut self, input: Request) -> Result<Value> {
+        match input {
+            Request::State => return Ok(self.state()),
+            Request::History => {
+                let items = self.db.list(self.clock.utc_ms())?.into_iter()
+                    .filter(|s| s.finished)
+                    .map(|s| json!({
+                        "id": s.id, "utc_ms": s.utc_ms, "symptom": s.symptom, "synthetic": s.synthetic,
+                        "duration_ms": s.intervals.last().and_then(|i| i.end_ms),
+                        "marks": s.intervals.iter().map(|i| i.marks_ms.len()).sum::<usize>(),
+                        "medium": s.intervals.iter().map(|i| i.link.medium).collect::<Vec<_>>(),
+                    })).collect::<Vec<_>>();
+                return Ok(json!(items));
+            }
+            Request::Begin { settings } => {
+                if self.active.is_some() {
+                    return Err(Fault::Invalid);
+                }
+                self.active = Some(Recorder::begin(
+                    settings,
+                    &self.clock,
+                    &mut self.interface,
+                    &mut self.db,
+                )?);
+                self.due_ms = 0;
+                self.problem = None;
+                self.last = None;
+            }
+            Request::Replay => {
+                if self.active.is_some() {
+                    return Err(Fault::Invalid);
+                }
+                let session = replay_e8(self.clock.utc_ms())?;
+                self.db.save(&session)?;
+                self.last = Some(session.id);
+                return self.view(session.id);
+            }
+            Request::Stop => self.complete()?,
+            Request::Open { id } => return self.view(id),
+            Request::Delete { id } => {
+                if self.active.as_ref().is_some_and(|r| r.session.id == id) {
+                    return Err(Fault::Invalid);
+                }
+                self.db.delete(id)?;
+                if self.last == Some(id) {
+                    self.last = None;
+                }
+            }
+            command => {
+                let mut record = self.active.clone().ok_or(Fault::NotFound)?;
+                match command {
+                    Request::Mark => record.mark(&self.clock)?,
+                    Request::Pause => record.pause(&self.clock)?,
+                    Request::Resume => {
+                        let link = self.interface.connection(record.settings.radio);
+                        record.change(&self.clock, link, Change::Resume)?;
+                        self.due_ms = 0;
+                        self.problem = None;
+                    }
+                    Request::AuthorizeLoad => record.authorize_load()?,
+                    Request::Compare { change }
+                        if matches!(
+                            change,
+                            Change::Cable | Change::Near | Change::Retest | Change::AfterFix
+                        ) =>
+                    {
+                        let link = self.interface.connection(record.settings.radio);
+                        record.change(&self.clock, link, change)?;
+                        self.due_ms = 0;
+                    }
+                    _ => return Err(Fault::Invalid),
+                }
+                self.db.save(&record.session)?;
+                self.active = Some(record);
+            }
+        }
+        Ok(self.state())
+    }
+}
