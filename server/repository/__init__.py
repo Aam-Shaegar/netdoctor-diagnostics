@@ -125,6 +125,16 @@ class Queries(Accounting, DispatchQueries, OperationsQueries):
             == 1
         )
 
+    def outstanding(self, case: Case, now: datetime) -> list[dict[str, Any]]:
+        return [
+            {"id": row[0], "expires": row[1]}
+            for row in self.conn.execute(
+                "SELECT id,expires_at FROM grants WHERE org=%s AND case_id=%s AND attempts<5 "
+                "AND expires_at>%s AND revoked_at IS NULL AND consumed_at IS NULL ORDER BY expires_at DESC",
+                (case.org, case.id, now),
+            )
+        ]
+
     def cancel(self, actor: Actor, grant_id: UUID, now: datetime) -> bool:
         return (
             self.conn.execute(

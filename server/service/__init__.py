@@ -49,10 +49,12 @@ class Service:
             token = secrets.token_urlsafe(32)
             actor = Actor(staff.org, staff.user, staff.role, uuid4(), stepped_until)
             until = now + timedelta(hours=8)
+            integration = bool(tx.partner(actor.org))
             tx.start_session(actor, self.vault.digest("session", token), until)
             tx.audit(actor.org, actor.user, "session.created", actor.session)
         return {
             "token": token,
+            "integration": integration,
             "role": actor.role,
             "user": actor.user,
             "expires": until,
@@ -116,6 +118,9 @@ class Service:
             return {
                 "case": case,
                 "reports": reports,
+                "grants": tx.outstanding(case, self.now())
+                if case.status in {"open", "escalated"}
+                else [],
                 "events": tx.history(case),
                 "incidents": tx.linked_incidents(case, self.now()),
             }

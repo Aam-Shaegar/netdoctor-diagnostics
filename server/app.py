@@ -11,6 +11,7 @@ from cryptography.fernet import InvalidToken
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
@@ -118,6 +119,9 @@ def create(
     partner = PartnerHTTP.load(partners)
     app.include_router(dispatch_routes(Integration(service, partner)))
     app.include_router(operations_routes(Operations(service, partner)))
+    root = Path(__file__).resolve().parents[1] / "dist"
+    if (root / "portal").is_dir():
+        app.mount("/portal", StaticFiles(directory=root / "portal", html=True), name="portal")
     return app
 
 

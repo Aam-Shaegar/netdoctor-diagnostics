@@ -105,6 +105,9 @@ export interface Series {
   missing: Partial<Record<keyof typeof reasons, number>>;
 }
 export interface Stats {
+  start_ms: number;
+  duration_ms: number;
+  marks_ms: number[];
   gateway: Series;
   alpha: Series;
   beta: Series;
@@ -112,7 +115,6 @@ export interface Stats {
   medium: Medium;
   health: string[];
   change: keyof typeof changes;
-  marks_ms: number[];
   load_bytes: number;
   radio_dbm: number | null;
   radio_missing: keyof typeof reasons | null;

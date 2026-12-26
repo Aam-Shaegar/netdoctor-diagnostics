@@ -1,6 +1,6 @@
 import { build } from "esbuild";
 import { copyFile, mkdir } from "node:fs/promises";
-for (const name of ["desktop"]) {
+for (const name of ["desktop", "portal"]) {
   const outdir = "dist/" + name;
   await mkdir(outdir, { recursive: true });
   await build({

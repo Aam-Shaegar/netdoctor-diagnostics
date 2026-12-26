@@ -26,6 +26,12 @@ export function Details({ stats }: { stats: Stats[] }) {
           <h3>
             {i + 1}. {channels[s.medium]} · {changes[s.change]}
           </h3>
+          <small>
+            {elapsed(s.start_ms)} — {elapsed(s.start_ms + s.duration_ms)} ·{" "}
+            {s.marks_ms.length
+              ? "Отметки " + s.marks_ms.map(elapsed).join(", ")
+              : "Без отметок"}
+          </small>
           <div className="table-scroll">
             <table>
               <thead>

@@ -1,0 +1,91 @@
+import json
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+import httpx
+import psycopg
+
+from server.app import create
+from tests.api_helpers import Harness, isolated
+from tests.live import binary, issue, serve
+from tests.test_accounting import impair
+
+
+def seed(agent, api):
+    actor = agent.post("sessions", json=api.credentials("another")).raise_for_status().json()
+    agent.headers["Authorization"] = "Bearer " + actor["token"]
+    agent.headers["X-ND-Client"] = "0.1.0"
+    for i in range(3):
+        case = (
+            agent.post("cases", json={"reference": f"LAB-{i}", "line": f"pilot-{i}"})
+            .raise_for_status()
+            .json()
+        )
+        value = api.payload(issue(agent, case["id"]))
+        impair(value)
+        agent.post(
+            "reports", json=value, headers={"Idempotency-Key": value["key"]}
+        ).raise_for_status()
+        agent.post(
+            f"cases/{case['id']}/outcomes",
+            json={
+                "version": 1,
+                "decision": "close",
+                "line_result": "unavailable",
+                "minutes": 6,
+                "visit": i == 0,
+            },
+        ).raise_for_status()
+
+
+def main():
+    with (
+        tempfile.TemporaryDirectory() as folder,
+        isolated(os.environ["ND_TEST_DATABASE_URL"]) as dsn,
+    ):
+        root = Path(folder)
+        api = Harness(dsn, root)
+        with psycopg.connect(dsn) as conn:
+            conn.execute(
+                "UPDATE organizations SET minute_minor=350,visit_minor=5000,monthly_cap=75,line_minor=125"
+            )
+        with (
+            serve(create(dsn, api.key, lambda: api.now), 0) as port,
+            httpx.Client(base_url=f"http://127.0.0.1:{port}/api/v1/", trust_env=False) as http,
+        ):
+            seed(http, api)
+            payload = api.payload("")
+            payload["summary"] = json.loads(
+                subprocess.check_output(
+                    [binary(), "replay"],
+                    env={**os.environ, "ND_LOCAL_DIR": str(root / "synthetic")},
+                )
+            )
+            dataset = {
+                "origin": f"http://127.0.0.1:{port}",
+                "auth": {
+                    role: api.credentials(role, factor=role in ("supervisor", "admin"))
+                    for role in ("agent", "engineer", "admin", "supervisor")
+                },
+                "sample": payload,
+            }
+            result = subprocess.run(
+                ["node", "tests/portal.mjs"], input=json.dumps(dataset), text=True, check=False
+            )
+            if result.returncode:
+                raise RuntimeError("Проверка кабинета завершилась с ошибкой")
+            assert api.query("SELECT count(*) FROM incidents") == [(1,)]
+            assert api.query("SELECT status,version FROM cases WHERE reference='LAB-42'") == [
+                ("closed", 3)
+            ]
+            assert api.query("SELECT report_days FROM organizations WHERE slug='north'") == [(10,)]
+            assert api.query("SELECT count(*) FROM active_lines") == [(4,)]
+            print(
+                "Состояния карточек, инцидента, политик и четырёх линий подтверждены в PostgreSQL"
+            )
+
+
+if __name__ == "__main__":
+    main()

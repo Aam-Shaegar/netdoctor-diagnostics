@@ -243,3 +243,17 @@ async def test_abort_before_and_after_lost_reply(api):
         assert (await api.send(body)).status_code == 410
         assert (await api.http.post(operation + "/receipt", headers=key)).status_code == 404
         assert not api.query("SELECT receipt_id FROM report_bodies")
+
+
+async def test_remaining_grants_are_revocable_without_revealing_code(api):
+    agent = await api.login()
+    case = await api.case(agent)
+    link = await api.issue(agent, case)
+    replacement = await api.login()
+    view = (await api.http.get("cases/" + case, headers=replacement)).json()
+    assert view["grants"] == [{"id": link["id"], "expires": link["expires"]}]
+    assert link["code"] not in str(view)
+    assert (
+        await api.http.delete("report-links/" + link["id"], headers=replacement)
+    ).status_code == 204
+    assert not (await api.http.get("cases/" + case, headers=agent)).json()["grants"]
