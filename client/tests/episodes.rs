@@ -1,0 +1,112 @@
+use netdoctor::{domain::*, example::replay_e8};
+
+#[test]
+fn nd01_two_connections() {
+    let session = replay_e8(0).unwrap();
+    let first = WindowStats::from(&session.intervals[0]);
+    let second = WindowStats::from(&session.intervals[1]);
+    assert_eq!(first.duration_ms, 180_000);
+    assert_eq!(first.gateway.attempts, 180);
+    assert_eq!(first.gateway.missed, 18);
+    assert_eq!(first.gateway.loss, Some(0.1));
+    assert_eq!(first.alpha.missed, 19);
+    assert_eq!(first.deviation_ms, Some(78_000));
+    assert_eq!(first.simultaneous, Some(0.1));
+    assert_eq!(second.gateway.missed, 0);
+    assert_eq!(second.alpha.attempts, 180);
+    assert_eq!(diagnose(&first, None).action, Action::Compare);
+    let refined = diagnose(&second, Some(&first));
+    assert_eq!(refined.action, Action::MoveNear);
+    assert_eq!(refined.cause, Some(Cause::Wireless));
+    let bytes = serde_json::to_vec(&refined).unwrap();
+    assert_eq!(serde_json::from_slice::<Advice>(&bytes).unwrap(), refined);
+}
+
+#[test]
+fn nd02_silent_gateway_does_not_prove_outage() {
+    let mut session = replay_e8(0).unwrap();
+    let interval = &mut session.intervals[1];
+    for s in &mut interval.samples {
+        s.gateway = Probe::Timeout;
+    }
+    let stats = WindowStats::from(&*interval);
+    assert_eq!(stats.gateway.loss, Some(1.0));
+    assert_eq!(stats.gateway.median_ms, None);
+    assert!(stats.alpha.steady() && stats.beta.steady());
+    let explanation = diagnose(&stats, None);
+    assert_eq!(explanation.evidence, Evidence::GatewaySilent);
+    assert_eq!(explanation.cause, None);
+}
+
+#[test]
+fn no_attempts_no_loss_and_denied_is_not_zero() {
+    let mut session = replay_e8(0).unwrap();
+    let interval = &mut session.intervals[0];
+    interval.link.radio_dbm = Err(Missing::Denied);
+    for s in &mut interval.samples {
+        s.gateway = Probe::Absent(Missing::Unsupported);
+    }
+    let stats = WindowStats::from(&*interval);
+    assert_eq!(stats.gateway.attempts, 0);
+    assert_eq!(stats.gateway.loss, None);
+    assert_eq!(stats.gateway.missing["unsupported"], 180);
+    assert_eq!(stats.radio_dbm, None);
+    assert_eq!(stats.radio_missing, Some(Missing::Denied));
+    assert_eq!(stats.simultaneous, None);
+    interval.samples.clear();
+    let empty = WindowStats::from(&*interval);
+    assert_eq!(diagnose(&empty, None).evidence, Evidence::Insufficient);
+}
+
+#[test]
+fn unknown_or_one_point_cannot_indicate_line_failure() {
+    let mut session = replay_e8(0).unwrap();
+    let interval = &mut session.intervals[1];
+    for s in &mut interval.samples {
+        s.alpha = Probe::Timeout;
+    }
+    assert_eq!(
+        diagnose(&WindowStats::from(&*interval), None).evidence,
+        Evidence::OneSlow
+    );
+    for s in &mut interval.samples {
+        s.beta = Probe::Timeout;
+        s.health = [Health::Unknown; 2];
+    }
+    assert_eq!(diagnose(&WindowStats::from(&*interval), None).cause, None);
+    for s in &mut interval.samples {
+        s.health = [Health::Up; 2];
+    }
+    assert_eq!(
+        diagnose(&WindowStats::from(&*interval), None).action,
+        Action::CheckLine
+    );
+    interval.link.vpn = Some(true);
+    assert_eq!(diagnose(&WindowStats::from(&*interval), None).cause, None);
+}
+
+#[test]
+fn monotonic_and_closed_interval() {
+    let mut session = replay_e8(0).unwrap();
+    let mut one = session.intervals[0].clone();
+    assert!(one.mark(181_000).is_err());
+    one.end_ms = None;
+    assert!(one.mark(2).is_err());
+    assert!(one.record(one.samples[0]).is_err());
+    assert!(one.close(1).is_err());
+    assert!(session.start(361_000, one.link, Change::Resume).is_err());
+}
+
+#[test]
+fn nearest_rank_does_not_turn_missing_values_into_latency() {
+    let mut session = replay_e8(0).unwrap();
+    let interval = &mut session.intervals[0];
+    interval.samples.truncate(4);
+    for (sample, value) in interval.samples.iter_mut().zip([10, 4, 17, 7]) {
+        sample.alpha = Probe::Hit(value);
+    }
+    let series = WindowStats::from(&*interval).alpha;
+    assert_eq!(series.median_ms, Some(8.5));
+    assert_eq!(series.p95_ms, Some(17));
+    assert_eq!(series.spread_ms, Some(13));
+}
