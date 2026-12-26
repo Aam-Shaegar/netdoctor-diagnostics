@@ -21,6 +21,24 @@ from control.lab import points, publish
 UPSTREAM = (18711, 18712)
 
 
+class Progress:
+    def __init__(self) -> None:
+        self.successes = 0
+        self.pending = b""
+        self.first: float | None = None
+
+    def accept(self, block: bytes) -> None:
+        self.pending += block
+        while b"\r\n\r\n" in self.pending:
+            header, self.pending = self.pending.split(b"\r\n\r\n", 1)
+            if header.startswith(b"HTTP/1.1 204 "):
+                self.successes += 1
+                if self.first is None:
+                    self.first = time.monotonic()
+        if len(self.pending) > 8192:
+            raise RuntimeError("Некорректный ответ контрольного стенда")
+
+
 class Counter(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
@@ -29,6 +47,7 @@ class Counter(socketserver.ThreadingTCPServer):
         self.target = target
         self.total = 0
         self.first: float | None = None
+        self.successes = 0
         self.lock = threading.Lock()
         super().__init__(("127.0.0.1", port), Pipe)
 
@@ -37,6 +56,7 @@ class Pipe(socketserver.BaseRequestHandler):
     server: Counter
 
     def handle(self) -> None:
+        progress = Progress()
         with (
             socket.create_connection(("127.0.0.1", self.server.target), 2) as node,
             selectors.DefaultSelector() as streams,
@@ -50,11 +70,15 @@ class Pipe(socketserver.BaseRequestHandler):
                     block = key.fileobj.recv(65536)
                     if not block:
                         return
-                    with self.server.lock:
-                        if key.fileobj is node and self.server.first is None:
-                            self.server.first = time.monotonic()
-                        self.server.total += len(block)
                     key.data.sendall(block)
+                    with self.server.lock:
+                        if key.fileobj is node:
+                            previous = progress.successes
+                            progress.accept(block)
+                            self.server.successes += progress.successes - previous
+                            if self.server.first is None:
+                                self.server.first = progress.first
+                        self.server.total += len(block)
 
 
 def cpu_time(child: subprocess.Popen[bytes]) -> float:
@@ -112,7 +136,8 @@ def measure(binary: Path, seconds: int, ports: tuple[int, int]) -> dict[str, obj
                     child.terminate()
             elapsed = time.monotonic() - start
         intervals = json.loads(data)["intervals"]
-        totals = [
+        totals = [counter.successes for counter in counters]
+        retained = [
             sum(row[key]["attempts"] - row[key]["missed"] for row in intervals)
             for key in ("alpha", "beta")
         ]
@@ -127,7 +152,11 @@ def measure(binary: Path, seconds: int, ports: tuple[int, int]) -> dict[str, obj
             "cpu_percent_of_one_core": round(100 * cpu / elapsed, 5),
             "http_bytes_both_directions": sum(c.total for c in counters),
             "first_response_seconds": round(min(c.first for c in counters if c.first) - start, 3),
-            "successes": totals,
+            "successful_http_responses": totals,
+            "retained_in_ring": retained,
+            "meets_local_budgets": 100 * cpu / elapsed <= 1.0
+            and sum(c.total for c in counters) <= 5_000_000 * seconds / 3600,
+            "duration_target": seconds,
             "intervals": len(intervals),
         }
 
