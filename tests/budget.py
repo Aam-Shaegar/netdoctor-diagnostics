@@ -1,0 +1,144 @@
+import argparse
+import hashlib
+import json
+import os
+import platform
+import selectors
+import socket
+import socketserver
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from contextlib import ExitStack
+from pathlib import Path
+
+import httpx
+
+from control.lab import points, publish
+
+UPSTREAM = (18711, 18712)
+
+
+class Counter(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(self, port: int, target: int) -> None:
+        self.target = target
+        self.total = 0
+        self.first: float | None = None
+        self.lock = threading.Lock()
+        super().__init__(("127.0.0.1", port), Pipe)
+
+
+class Pipe(socketserver.BaseRequestHandler):
+    server: Counter
+
+    def handle(self) -> None:
+        with (
+            socket.create_connection(("127.0.0.1", self.server.target), 2) as node,
+            selectors.DefaultSelector() as streams,
+        ):
+            streams.register(self.request, selectors.EVENT_READ, node)
+            streams.register(node, selectors.EVENT_READ, self.request)
+            while ready := streams.select(12):
+                for key, _ in ready:
+                    if not isinstance(key.fileobj, socket.socket):
+                        raise TypeError("Ожидался сокет стенда")
+                    block = key.fileobj.recv(65536)
+                    if not block:
+                        return
+                    with self.server.lock:
+                        if key.fileobj is node and self.server.first is None:
+                            self.server.first = time.monotonic()
+                        self.server.total += len(block)
+                    key.data.sendall(block)
+
+
+def cpu_time(child: subprocess.Popen[bytes]) -> float:
+    if sys.platform != "win32":
+        import resource
+
+        used = resource.getrusage(resource.RUSAGE_CHILDREN)
+        return used.ru_stime + used.ru_utime
+    import ctypes
+
+    times = [ctypes.c_ulonglong() for _ in range(4)]
+    if not ctypes.windll.kernel32.GetProcessTimes(
+        ctypes.c_void_p(int(child._handle)), *(ctypes.byref(t) for t in times)
+    ):
+        raise ctypes.WinError()
+    return (times[2].value + times[3].value) / 10_000_000
+
+
+def measure(binary: Path, seconds: int, ports: tuple[int, int]) -> dict[str, object]:
+    digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+    targets = tuple(f"http://127.0.0.1:{port}" for port in UPSTREAM)
+    with (
+        points(UPSTREAM) as (_, keys),
+        httpx.Client(timeout=2, trust_env=False) as http,
+        tempfile.TemporaryDirectory() as directory,
+        ExitStack() as stack,
+    ):
+        publish(http, keys, (targets[0], targets[1]))
+        counters = []
+        for port, upstream in zip(ports, UPSTREAM, strict=True):
+            counter = stack.enter_context(Counter(port, upstream))
+            threading.Thread(target=counter.serve_forever, daemon=True).start()
+            stack.callback(counter.shutdown)
+            counters.append(counter)
+        start = time.monotonic()
+        command = [str(binary), "background", str(seconds)]
+        with subprocess.Popen(
+            command, env={**os.environ, "ND_LOCAL_DIR": directory}, stdout=subprocess.PIPE
+        ) as child:
+            before = 0.0 if sys.platform == "win32" else cpu_time(child)
+            try:
+                while True:
+                    try:
+                        data, _ = child.communicate(timeout=15)
+                        break
+                    except subprocess.TimeoutExpired:
+                        if time.monotonic() - start > seconds + 60:
+                            raise TimeoutError("Клиент не завершил фоновый сеанс") from None
+                        publish(http, keys, (targets[0], targets[1]))
+                if child.returncode:
+                    raise RuntimeError("Ошибка фонового клиента")
+                cpu = cpu_time(child) - before
+            finally:
+                if child.poll() is None:
+                    child.terminate()
+            elapsed = time.monotonic() - start
+        intervals = json.loads(data)["intervals"]
+        totals = [
+            sum(row[key]["attempts"] - row[key]["missed"] for row in intervals)
+            for key in ("alpha", "beta")
+        ]
+        if min(totals) < seconds // 30 * 0.95:
+            raise RuntimeError("Контрольные точки были недоступны или процесс приостановлен")
+        return {
+            "platform": platform.system(),
+            "arch": platform.machine(),
+            "binary_sha256": digest,
+            "wall_seconds": round(elapsed, 3),
+            "cpu_seconds": round(cpu, 4),
+            "cpu_percent_of_one_core": round(100 * cpu / elapsed, 5),
+            "http_bytes_both_directions": sum(c.total for c in counters),
+            "first_response_seconds": round(min(c.first for c in counters if c.first) - start, 3),
+            "successes": totals,
+            "intervals": len(intervals),
+        }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--seconds", type=int, default=3600, choices=range(30, 86401), metavar="N")
+    parser.add_argument("--ports", type=int, nargs=2, default=(8711, 8712))
+    parser.add_argument("--binary", type=Path)
+    args = parser.parse_args()
+    default = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "release/netdoctor"
+    if sys.platform == "win32":
+        default = default.with_suffix(".exe")
+    print(json.dumps(measure(args.binary or default, args.seconds, tuple(args.ports)), indent=2))

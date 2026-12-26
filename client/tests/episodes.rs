@@ -110,3 +110,18 @@ fn nearest_rank_does_not_turn_missing_values_into_latency() {
     assert_eq!(series.p95_ms, Some(17));
     assert_eq!(series.spread_ms, Some(13));
 }
+
+#[test]
+fn nd03_only_status_known_at_mark() {
+    let mut session = replay_e8(0).unwrap();
+    let interval = &mut session.intervals[0];
+    interval.samples[85].health = [Health::Down, Health::Up];
+    let window = WindowStats::from(&*interval);
+    assert_eq!(window.health[0], Health::Down);
+    let response = diagnose(&window, None);
+    assert_eq!(response.evidence, Evidence::InstrumentDown);
+    assert_eq!(response.cause, None);
+    assert_eq!(window.beta.attempts, 180);
+    interval.samples.drain(0..86);
+    assert_eq!(WindowStats::from(&*interval).health, [Health::Unknown; 2]);
+}

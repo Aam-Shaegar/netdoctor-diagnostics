@@ -99,11 +99,10 @@ impl From<&Interval> for WindowStats {
                 })
                 .then_some(window[9].at_ms)
         });
-        let health_at = interval
-            .marks_ms
-            .last()
-            .and_then(|at| samples.iter().rev().find(|s| s.at_ms <= *at))
-            .or_else(|| samples.last());
+        let health_at = match interval.marks_ms.last() {
+            Some(at) => samples.iter().rev().find(|s| s.at_ms <= *at),
+            None => samples.last(),
+        };
         Self {
             start_ms: interval.start_ms,
             duration_ms: interval.end_ms.unwrap_or_else(|| interval.latest()) - interval.start_ms,

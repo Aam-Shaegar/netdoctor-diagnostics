@@ -46,12 +46,42 @@ fn elapsed(started: Instant) -> Probe {
     Probe::Hit(started.elapsed().as_millis().min(u128::from(u32::MAX)) as u32)
 }
 
-fn check(client: &Client, url: &Url) -> Probe {
+const UNKNOWN: [Health; 2] = [Health::Unknown; 2];
+
+fn status(headers: &reqwest::header::HeaderMap, now: u64) -> [Health; 2] {
+    let get = |name| headers.get::<&str>(name).and_then(|v| v.to_str().ok());
+    let until = get("x-nd-until")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or_default();
+    if until <= now || until > now.saturating_add(45) {
+        return UNKNOWN;
+    }
+    ["x-nd-alpha", "x-nd-beta"].map(|name| match get(name) {
+        Some("up") => Health::Up,
+        Some("down") => Health::Down,
+        _ => Health::Unknown,
+    })
+}
+
+fn check(client: &Client, url: &Url) -> (Probe, [Health; 2]) {
     let started = Instant::now();
     match client.head(url.as_str()).send() {
-        Ok(response) if response.status().as_u16() == 204 => elapsed(started),
-        Err(error) if error.is_timeout() => Probe::Timeout,
-        _ => Probe::Absent(Missing::Instrument),
+        Ok(response) if response.status().as_u16() == 204 => {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            (elapsed(started), status(response.headers(), now))
+        }
+        Err(error) if error.is_timeout() => (Probe::Timeout, UNKNOWN),
+        _ => (Probe::Absent(Missing::Instrument), UNKNOWN),
+    }
+}
+
+fn merge(left: Health, right: Health) -> Health {
+    match (left, right) {
+        (Health::Unknown, signal) | (signal, Health::Unknown) => signal,
+        (a, b) if a == b => a,
+        _ => Health::Unknown,
     }
 }
 
@@ -148,19 +178,37 @@ impl MeasurementSource for Probes {
             let missing = Probe::Absent(Missing::Instrument);
             (
                 g.join().unwrap_or(missing),
-                a.join().unwrap_or(missing),
-                b.join().unwrap_or(missing),
+                a.join().unwrap_or((missing, UNKNOWN)),
+                b.join().unwrap_or((missing, UNKNOWN)),
                 dns,
             )
         });
         Ok(Sample {
             at_ms: request.at_ms,
             gateway,
-            alpha,
-            beta,
+            alpha: alpha.0,
+            beta: beta.0,
             dns,
-            health: [Health::Unknown; 2],
+            health: [0, 1].map(|i| merge(alpha.1[i], beta.1[i])),
             load_bytes: if request.load { self.load()? } else { 0 },
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nd03_expiry_conflict_and_healthy_peer() {
+        let mut h = reqwest::header::HeaderMap::new();
+        h.insert("x-nd-until", "120".parse().unwrap());
+        h.insert("x-nd-alpha", "down".parse().unwrap());
+        h.insert("x-nd-beta", "up".parse().unwrap());
+        assert_eq!(status(&h, 90), [Health::Down, Health::Up]);
+        assert_eq!(status(&h, 120), UNKNOWN);
+        assert_eq!(status(&h, 0), UNKNOWN);
+        assert_eq!(merge(Health::Up, Health::Down), Health::Unknown);
+        assert_eq!(merge(Health::Down, Health::Unknown), Health::Down);
     }
 }
