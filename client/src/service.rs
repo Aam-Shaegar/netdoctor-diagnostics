@@ -5,7 +5,6 @@ use crate::domain::*;
 pub use recording::*;
 use serde::{Deserialize, Serialize};
 pub use sharing::*;
-use uuid::Uuid;
 
 pub trait Clock {
     fn mono_ms(&self) -> u64;
@@ -20,13 +19,7 @@ pub trait MeasurementSource {
     fn measure(&mut self, request: RecordObservation) -> Result<Sample>;
 }
 
-pub trait EpisodeStore {
-    fn save(&mut self, session: &Session) -> Result<()>;
-    fn find(&self, id: Uuid, now: u64) -> Result<Session>;
-    fn list(&self, now: u64) -> Result<Vec<Session>>;
-    fn delete(&mut self, id: Uuid) -> Result<()>;
-    fn purge(&mut self, now: u64) -> Result<usize>;
-}
+pub use crate::ports::EpisodeStore;
 
 pub trait LocalPredictor {
     fn predict(&self, stats: &WindowStats, before: Option<&WindowStats>, utc_ms: u64)

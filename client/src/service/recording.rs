@@ -7,6 +7,8 @@ pub const MAX_INTERVALS: usize = 32;
 pub const MAX_MARKS: usize = 30;
 pub const SAMPLE_PERIOD: u64 = 2 * SECOND;
 pub const BACKGROUND_PERIOD: u64 = 30 * SECOND;
+pub const RING_MS: u64 = 10 * 60 * SECOND;
+pub const MARK_RADIUS: u64 = 60 * SECOND;
 pub const LOAD_BYTES: u32 = 262_144;
 pub const MAX_LIGHT_BYTES: u64 = 32_000;
 
@@ -197,6 +199,17 @@ impl Recorder {
             return Err(Fault::Invalid);
         }
         self.session.current()?.record(sample)?;
+        if self.settings.background {
+            for span in &mut self.session.intervals {
+                span.samples.retain(|sample| {
+                    now.saturating_sub(sample.at_ms) <= RING_MS
+                        || span
+                            .marks_ms
+                            .iter()
+                            .any(|at| sample.at_ms.abs_diff(*at) <= MARK_RADIUS)
+                });
+            }
+        }
         self.last_tick = now;
         self.last_utc = utc;
         Ok(())

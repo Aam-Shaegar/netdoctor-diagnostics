@@ -42,6 +42,7 @@ class PublicationGuard(unittest.TestCase):
                 [sys.executable, Path(__file__).with_name("guard.py")],
                 cwd=root,
                 capture_output=True,
+                check=False,
             )
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("запрещённое имя", result.stderr.decode())

@@ -204,3 +204,36 @@ fn pause_repeat_duration_and_call_guard() {
     r.settings.background = true;
     assert!(r.authorize_load().is_err());
 }
+
+#[test]
+fn keep_only_recent_and_marked_background_samples() {
+    let mut r = start();
+    r.settings.background = true;
+    r.settings.duration_secs = 3600;
+    for tick in 0..50 {
+        let clock = Time(tick * BACKGROUND_PERIOD);
+        r.observe(&clock, &mut Link(Medium::Wifi), &mut Source)
+            .unwrap();
+        if tick == 6 {
+            r.mark(&clock).unwrap();
+        }
+    }
+    let samples = &r.session.intervals[0].samples;
+    assert_eq!(samples[0].at_ms, 4 * BACKGROUND_PERIOD);
+    assert_eq!(samples[4].at_ms, 8 * BACKGROUND_PERIOD);
+    assert_eq!(samples[5].at_ms, 29 * BACKGROUND_PERIOD);
+    assert_eq!(samples.len(), 26);
+}
+
+#[test]
+fn refuse_load_over_budget_before_request() {
+    let mut r = start();
+    r.settings.budget_kb = 100;
+    r.authorize_load().unwrap();
+    assert!(matches!(
+        r.observe(&Time(0), &mut Link(Medium::Wifi), &mut Source),
+        Err(Fault::Limit)
+    ));
+    assert_eq!(r.spent, 0);
+    assert!(r.session.intervals[0].samples.is_empty());
+}

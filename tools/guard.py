@@ -78,7 +78,7 @@ def main() -> None:
     if args.install:
         hook = Path(git("rev-parse", "--git-path", "hooks/pre-commit").decode().strip())
         hook.parent.mkdir(exist_ok=True)
-        content = '#!/bin/sh\nexec python3 tools/guard.py\n'
+        content = "#!/bin/sh\nexec python3 tools/guard.py\n"
         if hook.exists() and hook.read_text() != content:
             raise ValueError("уже есть другой pre-commit")
         hook.write_text(content)
