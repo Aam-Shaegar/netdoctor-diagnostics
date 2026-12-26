@@ -6,9 +6,9 @@ from fastapi import APIRouter, Depends, Header, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import UUID4
 
-from .domain import Case, Receipt, Rejected, Unsealed
-from .schemas import Credentials, Envelope, LinkRequest, NewCase
-from .service import Service
+from ..domain import Case, Receipt, Rejected, Unsealed
+from ..schemas import Credentials, Envelope, LinkRequest, NewCase
+from ..service import Service
 
 
 def bearer(
@@ -59,13 +59,19 @@ def routes(service: Service, fingerprint: Callable[[dict[str, Any]], bytes]) -> 
         return Response(status_code=204)
 
     @router.post("/reports")
-    def share(value: Envelope, key: IdempotencyKey) -> Receipt:
+    def share(
+        value: Envelope,
+        key: IdempotencyKey,
+        client: Annotated[
+            str, Header(alias="X-ND-Client", pattern=r"^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$")
+        ],
+    ) -> Receipt:
         if value.key != key:
             raise Rejected(409, "idempotency_conflict")
         return service.share(
             Unsealed(
                 value.key,
-                fingerprint(value.model_dump(mode="json", by_alias=True)),
+                fingerprint({"client": client, **value.model_dump(mode="json", by_alias=True)}),
                 value.code,
                 value.permission.deadline(),
                 value.permission.support,
@@ -73,6 +79,7 @@ def routes(service: Service, fingerprint: Callable[[dict[str, Any]], bytes]) -> 
                 value.summary.model_dump(mode="json", by_alias=True),
                 value.summary.session,
                 value.revoke_key,
+                client,
             )
         )
 

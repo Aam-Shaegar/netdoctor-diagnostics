@@ -4,14 +4,15 @@ from uuid import UUID, uuid4
 
 import psycopg
 
-from .domain import Actor, Case, Grant, Receipt, Role, Staff, StoredReport
+from ..domain import Actor, Case, Grant, Receipt, Role, Staff, StoredReport
+from .accounting import Accounting
 
 
 def millis(when: datetime) -> int:
     return int(when.timestamp() * 1000)
 
 
-class Queries:
+class Queries(Accounting):
     def __init__(self, conn: psycopg.Connection[tuple[Any, ...]]):
         self.conn = conn
 
@@ -85,16 +86,18 @@ class Queries:
             raise RuntimeError("Организация отключена")
         return int(row[0]), int(row[1])
 
-    def create_case(self, actor: Actor, reference: str, line: str) -> Case | None:
+    def create_case(
+        self, actor: Actor, reference: str, line: str, arm: str, now: datetime
+    ) -> Case | None:
         row = self.conn.execute(
-            "INSERT INTO cases(org,id,owner_id,reference,line) VALUES(%s,%s,%s,%s,%s) "
-            "ON CONFLICT(org,reference) DO NOTHING RETURNING id,org,owner_id,reference,line,status,version",
-            (actor.org, uuid4(), actor.user, reference, line),
+            "INSERT INTO cases(org,id,owner_id,reference,line,arm,opened_at) VALUES(%s,%s,%s,%s,%s,%s,%s) "
+            "ON CONFLICT(org,reference) DO NOTHING RETURNING id,org,owner_id,reference,line,status,version,arm,opened_at",
+            (actor.org, uuid4(), actor.user, reference, line, arm, now),
         ).fetchone()
         return Case(*row) if row else None
 
     def case(self, actor: Actor, case_id: UUID, *, lock: bool = False) -> Case | None:
-        sql = "SELECT id,org,owner_id,reference,line,status,version FROM cases WHERE org=%s AND id=%s AND owner_id=%s"
+        sql = "SELECT id,org,owner_id,reference,line,status,version,arm,opened_at FROM cases WHERE org=%s AND id=%s AND owner_id=%s"
         row = self.conn.execute(
             sql + (" FOR UPDATE" if lock else ""), (actor.org, case_id, actor.user)
         ).fetchone()
@@ -104,7 +107,7 @@ class Queries:
         return [
             Case(*row)
             for row in self.conn.execute(
-                "SELECT id,org,owner_id,reference,line,status,version FROM cases "
+                "SELECT id,org,owner_id,reference,line,status,version,arm,opened_at FROM cases "
                 "WHERE org=%s AND owner_id=%s ORDER BY opened_at DESC LIMIT 100",
                 (actor.org, actor.user),
             )
@@ -146,12 +149,12 @@ class Queries:
             (grant.id, grant.org),
         )
 
-    def open_case(self, grant: Grant) -> bool:
+    def open_case(self, grant: Grant, client: str) -> bool:
         self.tenant(grant.org)
         return bool(
             self.conn.execute(
-                "SELECT 1 FROM cases WHERE org=%s AND id=%s AND status IN ('open','escalated') FOR UPDATE",
-                (grant.org, grant.case),
+                "SELECT 1 FROM cases c JOIN organizations o ON o.id=c.org WHERE c.org=%s AND c.id=%s AND c.status IN ('open','escalated') AND c.arm<>'usual' AND %s=ANY(o.allowed_clients) AND o.enabled FOR UPDATE OF c FOR SHARE OF o",
+                (grant.org, grant.case, client),
             ).fetchone()
         )
 
@@ -238,6 +241,9 @@ class Queries:
         if not row:
             return None
         self.tenant(row[0])
+        self.conn.execute(
+            "DELETE FROM observations WHERE org=%s AND receipt_id=%s", (row[0], receipt_id)
+        )
         if erase:
             self.conn.execute(
                 "DELETE FROM report_bodies WHERE org=%s AND receipt_id=%s", (row[0], receipt_id)
@@ -248,18 +254,6 @@ class Queries:
                 (row[0], receipt_id),
             )
         return row[0]
-
-    def training_ids(self, org: UUID, now: datetime) -> list[UUID]:
-        self.tenant(org)
-        return [
-            row[0]
-            for row in self.conn.execute(
-                "SELECT b.receipt_id FROM report_bodies b JOIN receipts r ON r.id=b.receipt_id "
-                "WHERE b.org=%s AND r.org=b.org AND b.training AND r.revoked_at IS NULL "
-                "AND r.erased_at IS NULL AND r.expires_at>%s",
-                (org, now),
-            )
-        ]
 
     def purge(self, now: datetime) -> int:
         self.conn.execute(

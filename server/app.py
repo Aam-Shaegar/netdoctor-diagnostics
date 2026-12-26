@@ -18,7 +18,9 @@ from .adapters import Vault, fingerprint, secret
 from .database import Database
 from .domain import Rejected
 from .service import Service, utc
+from .service.accounting import AccountingService
 from .transport import routes
+from .transport.accounting import routes as accounting_routes
 
 MAX_BYTES = 131_072
 DEPENDENCY_ERRORS = (
@@ -105,6 +107,7 @@ def create(dsn: str, key: bytes, now: Callable[[], datetime] = utc) -> FastAPI:
         return {"ready": True, "schema": "diagnose.v1"}
 
     app.include_router(routes(service, fingerprint))
+    app.include_router(accounting_routes(AccountingService(service)))
     return app
 
 

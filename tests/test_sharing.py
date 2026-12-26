@@ -147,7 +147,7 @@ async def test_revocation_erasure_and_purge(api):
     try:
         org = api.query("SELECT org FROM receipts")[0][0]
         with database.transaction() as tx:
-            assert tx.training_ids(org, api.now) == [rid]
+            assert tx.training_ids(org, api.now) == []
         key = {"Authorization": "Bearer " + value["revoke_key"]}
         route = "reports/" + str(rid)
         assert (await api.http.delete(route, headers=agent)).status_code == 404

@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 from uuid import UUID
 
 
@@ -29,6 +30,8 @@ class Case:
     line: str
     status: str
     version: int
+    arm: str
+    opened_at: datetime
 
 
 @dataclass(frozen=True)
@@ -85,6 +88,31 @@ class Unsealed:
     permission_expires: datetime
     support: bool
     training: bool
-    summary: dict[str, object]
+    summary: dict[str, Any]
     session: UUID
     revoke_key: str
+    client: str
+
+
+@dataclass(frozen=True)
+class Observation:
+    hour: int
+    uncertain: bool
+    alpha: str
+    beta: str
+
+
+@dataclass(frozen=True)
+class Outcome:
+    version: int
+    decision: str
+    line_result: str
+    resolution: str
+    evidence: str
+    before_id: UUID | None
+    after_id: UUID | None
+    customer_confirmed: bool
+    minutes: int
+    visit: bool
+    infrastructure_minor: int
+    install_minor: int

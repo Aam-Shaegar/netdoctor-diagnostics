@@ -22,7 +22,7 @@ from server.manage import onboard
 
 
 @contextmanager
-def isolated(dsn):
+def isolated(dsn, through=None):
     name = "nd_test_" + uuid4().hex
     schema = sql.Identifier(name)
     with psycopg.connect(dsn, autocommit=True) as conn:
@@ -31,8 +31,8 @@ def isolated(dsn):
         conn.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
         try:
             active = make_conninfo(dsn, options=f"-c search_path={name}")
-            assert migrate(active)
-            assert not migrate(active)
+            assert migrate(active, through)
+            assert not migrate(active, through)
             yield active
         finally:
             conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
@@ -162,7 +162,9 @@ async def api(database, tmp_path):
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://localhost/api/v1/"
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://localhost/api/v1/",
+            headers={"X-ND-Client": "0.1.0"},
         ) as client,
     ):
         harness.http = client

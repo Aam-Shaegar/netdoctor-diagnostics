@@ -138,6 +138,8 @@ def run(api, work):
             assert item["receipt"]["id"] == report["id"]
             assert api.query("SELECT count(*) FROM report_bodies WHERE training") == [(0,)]
             assert api.query("SELECT count(*) FROM receipts") == [(1,)]
+            assert api.query("SELECT count(*) FROM active_lines") == [(1,)]
+            assert not api.query("SELECT id FROM label_evidence")
             assert call("withdraw", id=item["id"], erase=False)["state"] == "revoked"
             assert not http.get("cases/" + case).json()["reports"]
             assert call("withdraw", id=item["id"], erase=True)["state"] == "erased"
@@ -152,6 +154,8 @@ def run(api, work):
             env={**os.environ, "ND_TEST_LINK": issue(http, case)},
         )
         assert api.query("SELECT count(*) FROM receipts") == [(2,)]
+        assert api.query("SELECT count(*) FROM active_lines") == [(1,)]
+        assert api.query("SELECT count(*) FROM service_events") == [(2,)]
         assert not api.query("SELECT receipt_id FROM report_bodies")
 
 

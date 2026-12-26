@@ -94,6 +94,10 @@
       },
       "Case": {
         "properties": {
+          "arm": {
+            "title": "Arm",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -101,6 +105,11 @@
           },
           "line": {
             "title": "Line",
+            "type": "string"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
             "type": "string"
           },
           "org": {
@@ -133,7 +142,9 @@
           "reference",
           "line",
           "status",
-          "version"
+          "version",
+          "arm",
+          "opened_at"
         ],
         "title": "Case",
         "type": "object"
@@ -439,6 +450,123 @@
           "line"
         ],
         "title": "NewCase",
+        "type": "object"
+      },
+      "OutcomeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "after_id": {
+            "anyOf": [
+              {
+                "format": "uuid4",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Id"
+          },
+          "before_id": {
+            "anyOf": [
+              {
+                "format": "uuid4",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Id"
+          },
+          "customer_confirmed": {
+            "default": false,
+            "title": "Customer Confirmed",
+            "type": "boolean"
+          },
+          "decision": {
+            "enum": [
+              "note",
+              "escalate",
+              "close",
+              "cancel"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "evidence": {
+            "default": "unknown",
+            "enum": [
+              "unknown",
+              "reported",
+              "engineer"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "infrastructure_minor": {
+            "default": 0,
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Infrastructure Minor",
+            "type": "integer"
+          },
+          "install_minor": {
+            "default": 0,
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Install Minor",
+            "type": "integer"
+          },
+          "line_result": {
+            "enum": [
+              "unknown",
+              "normal",
+              "fault",
+              "unavailable"
+            ],
+            "title": "Line Result",
+            "type": "string"
+          },
+          "minutes": {
+            "maximum": 1440.0,
+            "minimum": 0.0,
+            "title": "Minutes",
+            "type": "integer"
+          },
+          "resolution": {
+            "default": "unknown",
+            "enum": [
+              "unknown",
+              "device_updated",
+              "router_moved",
+              "load_stopped",
+              "line_repaired",
+              "dns_restored",
+              "service_restored"
+            ],
+            "title": "Resolution",
+            "type": "string"
+          },
+          "version": {
+            "maximum": 2000000000.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          },
+          "visit": {
+            "default": false,
+            "title": "Visit",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "version",
+          "decision",
+          "line_result",
+          "minutes"
+        ],
+        "title": "OutcomeRequest",
         "type": "object"
       },
       "Permission": {
@@ -822,6 +950,110 @@
         "summary": "Detail"
       }
     },
+    "/api/v1/cases/{case_id}/outcomes": {
+      "post": {
+        "operationId": "outcomes_api_v1_cases__case_id__outcomes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutcomeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Outcomes Api V1 Cases  Case Id  Outcomes Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Outcomes"
+      }
+    },
+    "/api/v1/quality": {
+      "get": {
+        "operationId": "quality_api_v1_quality_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Period",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Quality Api V1 Quality Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Quality"
+      }
+    },
     "/api/v1/report-links": {
       "post": {
         "operationId": "issue_api_v1_report_links_post",
@@ -999,6 +1231,16 @@
             "schema": {
               "format": "uuid4",
               "title": "Idempotency-Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-ND-Client",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}$",
+              "title": "X-Nd-Client",
               "type": "string"
             }
           }

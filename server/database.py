@@ -9,7 +9,7 @@ from psycopg_pool import ConnectionPool
 from .repository import Queries
 
 
-def migrate(dsn: str) -> list[str]:
+def migrate(dsn: str, through: str | None = None) -> list[str]:
     applied = []
     root = Path(__file__).with_name("migrations")
     with psycopg.connect(dsn, connect_timeout=5) as conn:
@@ -20,6 +20,9 @@ def migrate(dsn: str) -> list[str]:
         )
         known: dict[str, str] = dict(conn.execute("SELECT name,digest FROM schema_versions"))
         files = sorted(root.glob("*.sql"))
+        if through is not None:
+            names = [path.name for path in files]
+            files = files[: names.index(through) + 1]
         if set(known) - {file.name for file in files}:
             raise RuntimeError("В базе более новая версия схемы")
         for file in files:

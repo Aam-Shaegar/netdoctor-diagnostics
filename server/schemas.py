@@ -177,3 +177,29 @@ class Envelope(Body):
     permission: Permission
     summary: Summary
     revoke_key: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+Minor = Annotated[int, Field(strict=True, ge=0, le=1_000_000_000)]
+
+
+class OutcomeRequest(Body):
+    version: int = Field(strict=True, ge=1, le=2_000_000_000)
+    decision: Literal["note", "escalate", "close", "cancel"]
+    line_result: Literal["unknown", "normal", "fault", "unavailable"]
+    resolution: Literal[
+        "unknown",
+        "device_updated",
+        "router_moved",
+        "load_stopped",
+        "line_repaired",
+        "dns_restored",
+        "service_restored",
+    ] = "unknown"
+    evidence: Literal["unknown", "reported", "engineer"] = "unknown"
+    before_id: UUID4 | None = None
+    after_id: UUID4 | None = None
+    customer_confirmed: StrictBool = False
+    minutes: int = Field(strict=True, ge=0, le=1440)
+    visit: StrictBool = False
+    infrastructure_minor: Minor = 0
+    install_minor: Minor = 0

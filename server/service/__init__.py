@@ -5,8 +5,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
-from .domain import Actor, Case, Grant, Receipt, Rejected, Role, StoredReport, Unsealed
-from .ports import DatabasePort, Protection, Transaction
+from ..domain import Actor, Case, Grant, Receipt, Rejected, Role, StoredReport, Unsealed
+from ..ports import DatabasePort, Protection, Transaction
+from .observations import observe
 
 ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 
@@ -80,7 +81,8 @@ class Service:
 
     def create_case(self, token: str, reference: str, line: str) -> Case:
         with self.authorized(token, Role.AGENT) as (tx, actor):
-            case = tx.create_case(actor, reference, line)
+            arm = tx.assign(actor.org, line, secrets.choice(("assisted", "usual")))
+            case = tx.create_case(actor, reference, line, arm, self.now())
             if not case:
                 raise Rejected(409, "duplicate_reference")
             tx.audit(actor.org, actor.user, "case.created", case.id)
@@ -106,12 +108,14 @@ class Service:
             for report in reports:
                 report["summary"] = self.vault.open(report.pop("body"))
             tx.audit(actor.org, actor.user, "case.read", case.id)
-            return {"case": case, "reports": reports}
+            return {"case": case, "reports": reports, "events": tx.history(case)}
 
     def issue(self, token: str, case_id: UUID, seconds: int) -> dict[str, Any]:
         self.limit("issue", token, 20)
         with self.authorized(token, Role.AGENT) as (tx, actor):
-            self.owned(tx, actor, case_id, write=True)
+            case = self.owned(tx, actor, case_id, write=True)
+            if case.arm == "usual":
+                raise Rejected(403, "usual_care")
             maximum, days = tx.policy(actor.org)
             expiry = self.now() + timedelta(seconds=min(maximum, seconds))
             grant = Grant(uuid4(), actor.org, case_id, expiry, 0, False, days)
@@ -154,7 +158,7 @@ class Service:
                 raise Rejected(410, "grant_expired")
             grant, proof = entry
             if secrets.compare_digest(proof, self.vault.digest("grant", incoming.code)):
-                if not tx.open_case(grant):
+                if not tx.open_case(grant, incoming.client):
                     raise Rejected(410, "case_closed")
                 now = self.now()
                 if min(grant.expires, incoming.permission_expires) <= now:
@@ -170,7 +174,9 @@ class Service:
                     self.vault.seal(incoming.summary),
                     incoming.training,
                 )
+
                 receipt = tx.store_report(report)
+                tx.record_service(grant, receipt, observe(incoming.summary), now, incoming.client)
                 tx.audit(grant.org, None, "report.linked", receipt.id)
                 return receipt
             tx.failed_attempt(grant)
