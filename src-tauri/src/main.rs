@@ -1,5 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod setup;
+use netdoctor::adapters::profile::Profile;
+use netdoctor::adapters::seal::LocalKey;
 use netdoctor::app::Desktop;
 use netdoctor::transport::Request;
 use serde_json::Value;
@@ -21,10 +24,25 @@ async fn execute(client: State<'_, Client>, input: Request) -> Result<Value, Str
 }
 
 fn main() {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    if args == ["--self-check"] {
+        if let Err(err) = setup::check() {
+            eprintln!("{err}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    let clear = args == ["--erase-local-data", "--confirm-netdoctor"];
     tauri::Builder::default()
-        .setup(|app| {
+        .setup(move |app| {
             let path = app.path().app_local_data_dir()?;
-            let client = Arc::new(Mutex::new(Desktop::open(&path)?));
+            let profile = Profile::acquire(&path)?;
+            if clear {
+                profile.clear(&LocalKey::platform(path.join("queue.key")))?;
+                std::process::exit(0)
+            }
+            app.manage(profile);
+            let client = Arc::new(Mutex::new(setup::initialize(&path)?));
             let timer = Arc::downgrade(&client);
             app.manage(client);
             std::thread::spawn(move || {

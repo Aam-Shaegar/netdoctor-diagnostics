@@ -8,9 +8,9 @@ import psycopg
 import pytest
 from psycopg import sql
 
+from common.files import private
 from server.adapters import secret
 from server.database import Database, migrate
-from server.manage import private
 from server.service import Service
 
 pytestmark = pytest.mark.anyio

@@ -9,7 +9,7 @@ import psycopg
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
-from server.manage import private
+from common.files import private
 
 
 class Receiver:

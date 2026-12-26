@@ -1,0 +1,84 @@
+# Установка и независимое обновление приложения
+
+Целевые конфигурации кандидата — macOS 13+ на Apple Silicon и Windows 11 x64 с Microsoft Edge WebView2 Runtime. Утверждение конкретных устройств требует натурных испытаний. Локальная подпись ad hoc в macOS, тестовый манифест и подпись доверенного издателя ОС выполняют разные проверки. Первая подтверждает целостность локальной сборки. Вторая связывает перечень байтов с отдельным ключом выпуска. Для распространения нужны также подпись издателя, проверка платформой и приёмка. В публичный Git попадают только источники.
+
+## Границы доверия
+
+Оператор поставки создаёт отдельную пару Ed25519 для приложения в изолированной среде. Пример использует временное хранилище разработчика. В рабочей среде используйте отдельное хранилище секретов с аудитом выдачи. Разработчик клиента получает только открытые части двух ключей по независимому каналу. Никогда не загружайте ключ доверия из проверяемого архива. Различайте ключ приложения и ключ модели. Ротация корня доверия требует заранее доставить доверенную сборку с новым открытым ключом.
+
+```sh
+python -m pip install -r release/requirements.txt
+python -m release.package --init --key .local/publisher.key
+export ND_RELEASE_PUBLIC_KEY="$(cat .local/publisher.hex)"
+export ND_MODEL_PUBLIC_KEY="$(cat .local/model/public.hex)"
+export ND_MODEL_BUNDLE="$PWD/.local/model"
+npm ci
+npm run icons
+npm run build
+cargo build --locked --release --bins --example evaluate
+```
+
+Каталог модели создайте заранее по [инструкции обучения](../ml/catalog.md). Для сборки только с правилами пропустите обе переменные модели. Не задавайте переменную пустой строкой. На macOS для лабораторной проверки используйте следующие команды. Временный каталог `.local` должен быть доступен только владельцу.
+
+```sh
+npm run tauri -- build --bundles app
+APP=target/release/bundle/macos/NetDoctor.app
+codesign --force --deep --sign - --timestamp=none "$APP"
+codesign --verify --strict --deep "$APP"
+"$APP/Contents/MacOS/netdoctor-desktop" --self-check
+python -m release.package --key .local/publisher.key --source "$APP" --target macos-aarch64 --revision 1 --dest .local/mac1
+python -m tests.updates --source "$APP" --tool target/release/nd-update --key .local/publisher.key
+python -m release.macos --app "$APP" --tools target/release --dest .local/NetDoctor.dmg
+python -m release.catalog --root .local/installers --key .local/publisher.key --publisher "NetDoctor · локальный стенд" --file macos-aarch64 .local/NetDoctor.dmg
+python -m release.catalog --root .local/installers --verify .local/publisher.hex
+```
+
+Пользователь открывает проверенный DMG, переносит NetDoctor.app в Applications и запускает приложение. Каталог Tools содержит консольный клиент и утилиты. Не обходите системные предупреждения. Для обычной установки вне среды сборки нужен Developer ID и нотариализация. Перед удалением откройте «Приватность», запросите удаление переданных копий, дождитесь результата. Завершите приложение через Cmd+Q. Если нужно удалить локальную историю, выполните `/Applications/NetDoctor.app/Contents/MacOS/netdoctor-desktop --erase-local-data --confirm-netdoctor`. Затем переместите приложение в корзину. Фоновый агент живёт внутри процесса, автозапуска и системного сервиса нет.
+
+## Windows
+
+Для нативной сборки используйте Rust MSVC, Build Tools с C++, Windows SDK, Node.js, Python 3.12 и NSIS 3.13 в PATH. Пример PowerShell предполагает подготовленные зависимости и каталог `.local/model`. Ключ генератора создаётся однократно.
+
+```powershell
+python -m release.package --init --key .local/publisher.key
+$env:ND_RELEASE_PUBLIC_KEY = (Get-Content .local/publisher.hex -Raw).Trim()
+$env:ND_MODEL_PUBLIC_KEY = (Get-Content .local/model/public.hex -Raw).Trim()
+$env:ND_MODEL_BUNDLE = (Resolve-Path .local/model).Path
+npm ci
+npm run icons
+npm run build
+cargo build --locked --release --bins --example evaluate
+npm run tauri -- build --no-bundle
+python -m release.package --key .local/publisher.key --source target/release/netdoctor-desktop.exe --target windows-x86_64 --revision 1 --dest .local/win1
+python -m tests.updates --source target/release/netdoctor-desktop.exe --tool target/release/nd-update.exe --key .local/publisher.key
+makensis "/DOUTPUT=$PWD\.local\NetDoctor-Setup.exe" "/DBUNDLE=$PWD\.local\win1" "/DTOOLS=$PWD\target\release" "/DICON=$PWD\src-tauri\icons\icon.ico" /DMODE=test release/windows.nsi
+python -m release.catalog --root .local/installers --key .local/publisher.key --publisher "NetDoctor · локальный стенд" --file windows-x86_64 .local/NetDoctor-Setup.exe
+python -m release.catalog --root .local/installers --verify .local/publisher.hex
+```
+
+Установщик проверяет [WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution), распаковывает комплект для текущего пользователя, вызывает проверку подписи и автономный E8, создаёт ярлык в меню «Пуск». Удаление выполняется через «Установленные приложения». Закройте все экземпляры и завершите отзыв переданных копий заранее. Подтвердите удаление локальной истории, если она больше не нужна. Запись ключа удаляется через диспетчер учётных данных. При выборе сохранения профиля история остаётся до повторной установки или отдельного удаления.
+
+Для дополнительной проверки на Mac применима [цель Rust с LLVM](https://doc.rust-lang.org/rustc/platform-support/windows-gnullvm.html) с [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261215). Укажите `x86_64-w64-mingw32-clang` в `CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER` и `CC_x86_64_pc_windows_gnullvm`. После `rustup target add x86_64-pc-windows-gnullvm` используйте `cargo build --locked --release --target x86_64-pc-windows-gnullvm --workspace --bins --example evaluate`. Упаковщику передавайте каталог `target/x86_64-pc-windows-gnullvm/release`. Загрузчик WebView2 должен быть рядом с исполняемым файлом при динамической компоновке. Кросс-сборка не подтверждает запуск на Windows. См. [установку Windows в Tauri](https://v2.tauri.app/distribute/windows-installer/) и [команды NSIS](https://nsis.sourceforge.io/Docs/Chapter4.html).
+
+## Выпуск и отказ
+
+Параметр `--revision` монотонно растёт для каждого бинарного выпуска. `--percent` задаёт долю от 0 до 100 для фиксированной локальной группы 0…99, выбранной при первой установке. Ревизия, канал, версия приложения, поколение профиля, архитектура и SHA-256 всех файлов входят в подписанный `application.v1`. Один номер нельзя переиспользовать с другим содержимым. Для расширения группы выпустите следующую ревизию после проверки метрик. По умолчанию канал test. Для стабильной поставки нужны `--channel stable` на этапе упаковки и создания каталога, `MODE=install` в NSIS, проверенные OS-подписи приложения, загрузчика и установщика. На Mac до каталога подпишите и нотариализуйте образ. На Windows подпишите также утилиты и деинсталлятор. Храните уведомления об использованных зависимостях с комплектом. Итоговый каталог на каждой ОС можно подписать отдельно. Для объединённого стабильного выпуска нужны проверки платформ на соответствующих машинах до общего утверждения.
+
+Для управляемых локальных поставок запускайте только совместимый `nd-update` с закреплённым открытым ключом. В примере `.local/mac1` и `.local/mac2` — независимо подготовленные каталоги. Windows использует соответствующий exe и каталог `%LOCALAPPDATA%\Programs\NetDoctor\versions`. Прямая копия из DMG не переключается, для управляемого обновления используйте именно запуск через `run`.
+
+```sh
+TOOL=target/release/nd-update
+STORE=.local/versions
+"$TOOL" verify "$STORE" .local/mac1
+"$TOOL" test "$STORE" .local/mac1
+"$TOOL" check "$STORE"
+"$TOOL" run "$STORE"
+"$TOOL" test "$STORE" .local/mac2
+"$TOOL" status "$STORE"
+"$TOOL" rollback "$STORE"
+"$TOOL" revoke "$STORE" 2
+```
+
+Закройте приложение между запусками. `install` разрешает только стабильный канал. `test` явно включает тестовую группу. После проверки временной копии клиент запускает самопроверку в одноразовом профиле. Указатель меняется атомарно только после её успеха. Прерывание до смены указателя сохраняет рабочую копию. Сначала повторите установку с тем же манифестом. При повреждении или отзыве активной версии каждый запуск проверяет предыдущую. Если испорчены обе, установите более новую совместимую версию. При откате сохраняется максимальный номер. Отзыв локален, удалённое исполнение команд оператором отсутствует. Утилита `remove` требует явного `keep-history` или `erase-history` после имени хранилища. Остаются файлы блокировок и отметки отзыва. Удаление локального ключа лишает возможности отозвать облачные копии с этого профиля. Удаление локальных данных не стирает квитанции у партнёра.
+
+`python -m tests.native` после `npm ci`, `npm run icons` и установки зависимостей ML проверяет обучение, установку трёх подписанных ревизий одного приложения, обрыв, порчу, повтор, откат, отзыв, удаление во временном каталоге и сверку предсказаний на текущей ОС. Время и показания устройства записывают отдельно. Зелёный тест не заменяет проверку разрешений и штатного деинсталлятора на чистой машине.

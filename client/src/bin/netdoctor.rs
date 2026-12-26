@@ -10,6 +10,7 @@ fn execute() -> Result<()> {
     let dir = std::env::var_os("ND_LOCAL_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(".local"));
+    let _profile = netdoctor::adapters::profile::Profile::acquire(&dir)?;
     let mut client = Desktop::portable(&dir)?;
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {

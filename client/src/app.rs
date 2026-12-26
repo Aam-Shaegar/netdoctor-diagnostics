@@ -62,6 +62,33 @@ impl Desktop {
         })
     }
 
+    pub fn seed(&mut self, input: &[(&str, &[u8])]) {
+        let install = || -> std::io::Result<()> {
+            let temporary = tempfile::tempdir()?;
+            for (name, data) in input {
+                if !matches!(
+                    *name,
+                    "manifest.json" | "manifest.sig" | "basic.onnx" | "radio.onnx"
+                ) {
+                    return Err(std::io::ErrorKind::InvalidInput.into());
+                }
+                std::fs::write(temporary.path().join(name), data)?;
+            }
+            Registry {
+                root: &self.registry,
+                trusted: option_env!("ND_MODEL_PUBLIC_KEY").unwrap_or(""),
+                now: self.clock.utc_ms(),
+            }
+            .install(temporary.path())
+            .map_err(|_| std::io::ErrorKind::InvalidData)?;
+            Ok(())
+        };
+        if install().is_err() {
+            self.problem =
+                Some("Модель недоступна. Сохраняем измерения и используем правила.".into());
+        }
+    }
+
     fn delivery(&mut self) -> Delivery<'_> {
         Delivery {
             store: &mut self.db,

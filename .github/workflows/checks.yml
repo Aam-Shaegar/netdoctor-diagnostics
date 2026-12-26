@@ -32,7 +32,7 @@ jobs:
       - run: python3 -m pytest -q tests/test_control.py
       - run: python3 -m control.lab --fault-test
       - run: python3 -m pip install -r ml/requirements.txt
-      - run: python3 -m mypy control server ml --ignore-missing-imports
+      - run: python3 -m mypy control server ml common release --ignore-missing-imports
       - run: python3 -m tools.openapi
       - run: python3 -m tests.postgres
       - run: cargo build --locked --bin nd-model --example evaluate
@@ -58,4 +58,8 @@ jobs:
       - run: npm run build
       - run: cargo test --locked
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: npm run tauri -- build --debug --no-bundle
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r ml/requirements.txt
+      - run: python -m tests.native
