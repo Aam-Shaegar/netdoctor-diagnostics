@@ -1,0 +1,50 @@
+import argparse
+import os
+import time
+from datetime import timedelta
+from pathlib import Path
+
+from .database import Database
+from .domain import PartnerFault
+from .partner import PartnerHTTP
+from .service import utc
+from .service.dispatch import Dispatcher
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--once", action="store_true")
+    parser.add_argument("--reconcile", action="store_true")
+    args = parser.parse_args()
+    file = os.environ.get("ND_PARTNERS_FILE")
+    partner = PartnerHTTP.load(Path(file) if file else None)
+    database = Database(os.environ["ND_DATABASE_URL"], capacity=2)
+    database.start()
+    try:
+        worker = Dispatcher(database, partner)
+        if args.reconcile:
+            if not partner.organizations():
+                raise SystemExit("Нет настроенной системы заявок")
+            for slug in partner.organizations():
+                print(worker.reconcile(slug, utc() - timedelta(days=14)))
+            return
+        purge_at = 0.0
+        while True:
+            if time.monotonic() >= purge_at:
+                with database.transaction() as tx:
+                    removed = tx.purge(utc())
+                print("Удалено истёкших квитанций", removed, flush=True)
+                purge_at = time.monotonic() + 60
+            outcomes = [worker.step(slug) for slug in partner.organizations()]
+            if args.once:
+                print("Обработано", sum(x == "delivered" for x in outcomes))
+                return
+            time.sleep(0.1 if "delivered" in outcomes else 2)
+    except PartnerFault as exc:
+        raise SystemExit("Сверка остановлена, проверьте интеграцию. " + exc.code) from None
+    finally:
+        database.close()
+
+
+if __name__ == "__main__":
+    main()

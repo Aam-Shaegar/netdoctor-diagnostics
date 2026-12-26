@@ -3,7 +3,18 @@ from datetime import date, datetime
 from typing import Any, Protocol
 from uuid import UUID
 
-from .domain import Actor, Case, Grant, Observation, Outcome, Receipt, Staff, StoredReport
+from .domain import (
+    Actor,
+    Case,
+    Grant,
+    Lease,
+    Observation,
+    Outcome,
+    Receipt,
+    Staff,
+    StoredReport,
+    TicketEvent,
+)
 
 
 class CaseRepository(Protocol):
@@ -65,7 +76,35 @@ class Ledger(Protocol):
     ) -> list[dict[str, Any]]: ...
 
 
-class Transaction(CaseRepository, GrantStore, ReportRepository, Access, Ledger, Protocol):
+class Outbox(Protocol):
+    def partner(self, org: UUID) -> str | None: ...
+    def integration_org(self, slug: str) -> UUID | None: ...
+    def publish(
+        self,
+        org: UUID,
+        case: UUID,
+        kind: str,
+        now: datetime,
+        hour: int | None = None,
+        resolution: str | None = None,
+    ) -> None: ...
+    def lease(self, org: UUID, now: datetime, until: datetime) -> Lease | None: ...
+    def finish_job(
+        self, org: UUID, job: Lease, when: datetime, failure: str | None, dead: bool
+    ) -> bool: ...
+    def dispatched(self, org: UUID, since: datetime) -> list[tuple[UUID, int]]: ...
+    def resubmit(self, org: UUID, event_id: UUID, now: datetime, dead: bool) -> bool: ...
+    def queue_status(self, org: UUID) -> dict[str, Any]: ...
+
+
+class TicketSystem(Protocol):
+    def organizations(self) -> list[str]: ...
+    def deliver(self, slug: str, event: TicketEvent) -> None: ...
+    def exists(self, slug: str, event_id: UUID, version: int) -> bool: ...
+    def lookup(self, slug: str, reference: str) -> str: ...
+
+
+class Transaction(CaseRepository, GrantStore, ReportRepository, Access, Ledger, Outbox, Protocol):
     def purge(self, now: datetime) -> int: ...
 
 

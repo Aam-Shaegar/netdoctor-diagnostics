@@ -79,12 +79,17 @@ class Service:
             tx.end_session(actor, self.now())
             tx.audit(actor.org, actor.user, "session.revoked", actor.session)
 
-    def create_case(self, token: str, reference: str, line: str) -> Case:
+    def create_case(
+        self, token: str, reference: str, line: str, partner: str | None = None
+    ) -> Case:
         with self.authorized(token, Role.AGENT) as (tx, actor):
+            if partner is not None and tx.partner(actor.org) != partner:
+                raise Rejected(409, "integration_disabled")
             arm = tx.assign(actor.org, line, secrets.choice(("assisted", "usual")))
             case = tx.create_case(actor, reference, line, arm, self.now())
             if not case:
                 raise Rejected(409, "duplicate_reference")
+            tx.publish(case.org, case.id, "created", case.opened_at)
             tx.audit(actor.org, actor.user, "case.created", case.id)
             return case
 
@@ -177,6 +182,7 @@ class Service:
 
                 receipt = tx.store_report(report)
                 tx.record_service(grant, receipt, observe(incoming.summary), now, incoming.client)
+                tx.publish(grant.org, grant.case, "linked", now, incoming.summary["hour_utc"])
                 tx.audit(grant.org, None, "report.linked", receipt.id)
                 return receipt
             tx.failed_attempt(grant)

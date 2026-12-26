@@ -13,7 +13,11 @@ import uvicorn
 from starlette.responses import Response
 
 from server.app import create
+from server.database import Database
+from server.partner import PartnerHTTP
+from server.service.dispatch import Dispatcher
 from tests.api_helpers import Harness, isolated
+from tests.partner_fixture import Receiver
 
 
 @contextmanager
@@ -33,7 +37,7 @@ def serve(application, port):
                 time.sleep(0.05)
             if not server.started:
                 raise RuntimeError("Тестовый сервер не запустился")
-            yield
+            yield listener.getsockname()[1]
         finally:
             server.should_exit = True
             thread.join(10)
@@ -97,8 +101,8 @@ def issue(http, case):
     return grant["code"]
 
 
-def run(api, work):
-    app = create(api.dsn, api.key)
+def run(api, work, config):
+    app = create(api.dsn, api.key, partners=config)
     lost = []
 
     @app.middleware("http")
@@ -116,7 +120,7 @@ def run(api, work):
         login = http.post("sessions", json=api.credentials()).raise_for_status().json()
         http.headers["Authorization"] = "Bearer " + login["token"]
         case = (
-            http.post("cases", json={"line": "lab-line", "reference": "test-first"})
+            http.post("integration/import", json={"reference": "test-first"})
             .raise_for_status()
             .json()["id"]
         )
@@ -165,7 +169,24 @@ def main():
         isolated(os.environ["ND_TEST_DATABASE_URL"]) as dsn,
     ):
         work = Path(folder)
-        run(Harness(dsn, work), work)
+        api = Harness(dsn, work)
+        target = Receiver(work)
+        with serve(target.app, 0) as port:
+            config = target.configure(dsn, port)
+            run(api, work, config)
+            db = Database(dsn)
+            db.start()
+            try:
+                worker = Dispatcher(db, PartnerHTTP.load(config))
+                for _ in range(3):
+                    assert worker.step("north") == "delivered"
+                assert worker.step("north") == "idle"
+                assert [row["kind"] for row in target.events()] == ["created", "linked", "linked"]
+                print(
+                    "Тестовая система заявок получила 3 события по двум устройствам и одной линии"
+                )
+            finally:
+                db.close()
 
 
 if __name__ == "__main__":

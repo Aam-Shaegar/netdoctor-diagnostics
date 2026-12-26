@@ -116,3 +116,29 @@ class Outcome:
     visit: bool
     infrastructure_minor: int
     install_minor: int
+
+
+@dataclass(frozen=True)
+class TicketEvent:
+    id: UUID
+    version: int
+    kind: str
+    occurred_at: datetime
+    reference: str
+    line: str
+    hour_utc: int | None
+    resolution: str | None
+
+
+@dataclass(frozen=True)
+class Lease:
+    key: UUID
+    event: TicketEvent
+    attempt: int
+
+
+class PartnerFault(Exception):
+    def __init__(self, code: str, permanent: bool = False):
+        self.code = code
+        self.permanent = permanent
+        super().__init__(code)

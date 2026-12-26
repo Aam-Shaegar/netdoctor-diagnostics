@@ -6,13 +6,14 @@ import psycopg
 
 from ..domain import Actor, Case, Grant, Receipt, Role, Staff, StoredReport
 from .accounting import Accounting
+from .dispatch import DispatchQueries
 
 
 def millis(when: datetime) -> int:
     return int(when.timestamp() * 1000)
 
 
-class Queries(Accounting):
+class Queries(Accounting, DispatchQueries):
     def __init__(self, conn: psycopg.Connection[tuple[Any, ...]]):
         self.conn = conn
 

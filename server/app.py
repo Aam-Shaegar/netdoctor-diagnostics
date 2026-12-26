@@ -17,10 +17,13 @@ from starlette.middleware.base import RequestResponseEndpoint
 from .adapters import Vault, fingerprint, secret
 from .database import Database
 from .domain import Rejected
+from .partner import PartnerHTTP
 from .service import Service, utc
 from .service.accounting import AccountingService
+from .service.dispatch import Integration
 from .transport import routes
 from .transport.accounting import routes as accounting_routes
+from .transport.dispatch import routes as dispatch_routes
 
 MAX_BYTES = 131_072
 DEPENDENCY_ERRORS = (
@@ -35,7 +38,9 @@ def error(code: str, status: int) -> JSONResponse:
     return JSONResponse({"error": code}, status_code=status, headers={"Cache-Control": "no-store"})
 
 
-def create(dsn: str, key: bytes, now: Callable[[], datetime] = utc) -> FastAPI:
+def create(
+    dsn: str, key: bytes, now: Callable[[], datetime] = utc, partners: Path | None = None
+) -> FastAPI:
     database = Database(dsn)
     service = Service(database, Vault(key), now)
 
@@ -108,8 +113,15 @@ def create(dsn: str, key: bytes, now: Callable[[], datetime] = utc) -> FastAPI:
 
     app.include_router(routes(service, fingerprint))
     app.include_router(accounting_routes(AccountingService(service)))
+    partner = PartnerHTTP.load(partners)
+    app.include_router(dispatch_routes(Integration(service, partner)))
     return app
 
 
 def factory() -> FastAPI:
-    return create(os.environ["ND_DATABASE_URL"], secret(Path(os.environ["ND_VAULT_FILE"])))
+    file = os.environ.get("ND_PARTNERS_FILE")
+    return create(
+        os.environ["ND_DATABASE_URL"],
+        secret(Path(os.environ["ND_VAULT_FILE"])),
+        partners=Path(file) if file else None,
+    )

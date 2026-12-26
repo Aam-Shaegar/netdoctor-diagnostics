@@ -100,6 +100,13 @@ class AccountingService:
                 raise Rejected(409, "stale_case")
             if status == "cancelled":
                 tx.cancel_service(case, now)
+            tx.publish(
+                actor.org,
+                case.id,
+                value.decision,
+                now,
+                resolution=value.resolution if verified else None,
+            )
             tx.audit(actor.org, actor.user, "case." + value.decision, event)
             return {
                 "id": event,
