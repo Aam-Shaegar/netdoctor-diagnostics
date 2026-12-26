@@ -130,7 +130,32 @@ export interface Report {
   };
   predictions: { status: string; version?: string }[];
 }
+export interface Transfer {
+  id: string;
+  state:
+    "queued" | "linked" | "unconfirmed" | "rejected" | "revoked" | "erased";
+  created_ms: number;
+  expires_ms: number;
+  deadline_ms: number;
+  training: boolean;
+  receipt: { id: string } | null;
+}
+export interface Preview {
+  preview: string;
+  summary: Report["summary"];
+  recipient: string;
+}
 export type Command =
+  | { op: "transfers" }
+  | { op: "preview" | "locate"; id: string }
+  | {
+      op: "share";
+      preview: string;
+      code: string;
+      support: boolean;
+      training: boolean;
+    }
+  | { op: "withdraw"; id: string; erase: boolean }
   | {
       op:
         | "state"

@@ -1,0 +1,72 @@
+import hashlib
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+import psycopg
+from psycopg_pool import ConnectionPool
+
+from .repository import Queries
+
+
+def migrate(dsn: str) -> list[str]:
+    applied = []
+    root = Path(__file__).with_name("migrations")
+    with psycopg.connect(dsn, connect_timeout=5) as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(820714)")
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS schema_versions (name text PRIMARY KEY, digest text NOT NULL,"
+            " applied_at timestamptz NOT NULL DEFAULT now())"
+        )
+        known: dict[str, str] = dict(conn.execute("SELECT name,digest FROM schema_versions"))
+        files = sorted(root.glob("*.sql"))
+        if set(known) - {file.name for file in files}:
+            raise RuntimeError("В базе более новая версия схемы")
+        for file in files:
+            content = file.read_bytes()
+            digest = hashlib.sha256(content).hexdigest()
+            if file.name in known:
+                if known[file.name] != digest:
+                    raise RuntimeError(f"Изменилась применённая миграция {file.name}")
+                continue
+            conn.execute(content.decode())
+            conn.execute(
+                "INSERT INTO schema_versions(name,digest) VALUES(%s,%s)", (file.name, digest)
+            )
+            applied.append(file.name)
+    return applied
+
+
+class Database:
+    def __init__(self, dsn: str, capacity: int = 8):
+        self.pool = ConnectionPool(
+            dsn,
+            min_size=1,
+            max_size=capacity,
+            max_waiting=32,
+            timeout=3,
+            open=False,
+            kwargs={"connect_timeout": 4, "autocommit": True},
+        )
+
+    def start(self) -> None:
+        self.pool.open(wait=True, timeout=8)
+
+    def close(self) -> None:
+        self.pool.close()
+
+    @contextmanager
+    def transaction(self) -> Iterator[Queries]:
+        with self.pool.connection() as conn, conn.transaction():
+            conn.execute("SET LOCAL statement_timeout = '4s'")
+            conn.execute("SET LOCAL lock_timeout = '2s'")
+            conn.execute("SET LOCAL TIME ZONE 'UTC'")
+            yield Queries(conn)
+
+    def ready(self) -> bool:
+        with self.pool.connection() as conn:
+            known: dict[str, str] = dict(conn.execute("SELECT name,digest FROM schema_versions"))
+            root = Path(__file__).with_name("migrations")
+            return bool(known) and known == {
+                f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in root.glob("*.sql")
+            }

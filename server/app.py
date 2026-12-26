@@ -1,0 +1,112 @@
+import os
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import psycopg
+import psycopg_pool
+from cryptography.fernet import InvalidToken
+from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
+from starlette.middleware.base import RequestResponseEndpoint
+
+from .adapters import Vault, fingerprint, secret
+from .database import Database
+from .domain import Rejected
+from .service import Service, utc
+from .transport import routes
+
+MAX_BYTES = 131_072
+DEPENDENCY_ERRORS = (
+    psycopg.Error,
+    psycopg_pool.PoolTimeout,
+    psycopg_pool.TooManyRequests,
+    InvalidToken,
+)
+
+
+def error(code: str, status: int) -> JSONResponse:
+    return JSONResponse({"error": code}, status_code=status, headers={"Cache-Control": "no-store"})
+
+
+def create(dsn: str, key: bytes, now: Callable[[], datetime] = utc) -> FastAPI:
+    database = Database(dsn)
+    service = Service(database, Vault(key), now)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        await run_in_threadpool(database.start)
+        try:
+            yield
+        finally:
+            await run_in_threadpool(database.close)
+
+    app = FastAPI(
+        title="NetDoctor", version="1.0.0", docs_url=None, redoc_url=None, lifespan=lifespan
+    )
+
+    @app.exception_handler(Rejected)
+    async def rejected(_: Request, exc: Rejected) -> Response:
+        return error(exc.code, exc.status)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(_: Request, exc: RequestValidationError) -> Response:
+        return error("invalid_input", 422)
+
+    @app.middleware("http")
+    async def protect(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        try:
+            if request.url.path.startswith("/api/"):
+                length = request.headers.get("content-length", "0")
+                if (
+                    not length.isascii()
+                    or not length.isdigit()
+                    or len(length) > 8
+                    or int(length) > MAX_BYTES
+                ):
+                    return error("request_too_large", 413)
+                if request.headers.get("transfer-encoding"):
+                    return error("length_required", 411)
+                if request.headers.get("sec-fetch-site") in {"cross-site", "same-site"}:
+                    return error("origin_denied", 403)
+                if (
+                    int(length) > 0
+                    and request.headers.get("content-type", "").split(";")[0] != "application/json"
+                ):
+                    return error("json_required", 415)
+                address = request.client.host if request.client else "local"
+                limit = 30 if request.url.path in {"/api/v1/reports", "/api/v1/sessions"} else 300
+                await run_in_threadpool(service.limit, f"request/{limit}", address, limit)
+            result = await call_next(request)
+        except Rejected as exc:
+            return error(exc.code, exc.status)
+        except DEPENDENCY_ERRORS:
+            return error("dependency_unavailable", 503)
+        result.headers["Cache-Control"] = "no-store"
+        result.headers["Referrer-Policy"] = "no-referrer"
+        result.headers["X-Content-Type-Options"] = "nosniff"
+        result.headers["Content-Security-Policy"] = (
+            "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'"
+        )
+        return result
+
+    @app.get("/health/live")
+    def live() -> dict[str, bool]:
+        return {"live": True}
+
+    @app.get("/health/ready")
+    def ready() -> dict[str, Any]:
+        if not database.ready():
+            raise Rejected(503, "migration_required")
+        return {"ready": True, "schema": "diagnose.v1"}
+
+    app.include_router(routes(service, fingerprint))
+    return app
+
+
+def factory() -> FastAPI:
+    return create(os.environ["ND_DATABASE_URL"], secret(Path(os.environ["ND_VAULT_FILE"])))

@@ -1,3 +1,4 @@
+mod delivery;
 use crate::domain::{Fault, LOCAL_TTL, Result, Session};
 use crate::ports::EpisodeStore;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -30,10 +31,14 @@ impl LocalDb {
         ))?;
         let tx = storage(db.transaction())?;
         let version: u32 = storage(tx.query_row("PRAGMA user_version", [], |row| row.get(0)))?;
-        match version {
-            0 => storage(tx.execute_batch(include_str!("../migrations/001_local.sql")))?,
-            1 => (),
-            _ => return Err(Fault::Storage),
+        if version > 2 {
+            return Err(Fault::Storage);
+        }
+        if version == 0 {
+            storage(tx.execute_batch(include_str!("../migrations/001_local.sql")))?
+        }
+        if version < 2 {
+            storage(tx.execute_batch(include_str!("../migrations/002_queue.sql")))?
         }
         storage(tx.commit())?;
         Ok(Self { db })

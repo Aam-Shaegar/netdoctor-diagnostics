@@ -8,14 +8,39 @@ use uuid::Uuid;
 pub enum Request {
     State,
     History,
-    Begin { settings: BeginSession },
+    Begin {
+        settings: BeginSession,
+    },
     Replay,
     Mark,
     Pause,
     Resume,
     Stop,
     AuthorizeLoad,
-    Compare { change: Change },
-    Open { id: Uuid },
-    Delete { id: Uuid },
+    Compare {
+        change: Change,
+    },
+    Open {
+        id: Uuid,
+    },
+    Delete {
+        id: Uuid,
+    },
+    Preview {
+        id: Uuid,
+    },
+    Share {
+        preview: Uuid,
+        code: String,
+        support: bool,
+        training: bool,
+    },
+    Transfers,
+    Locate {
+        id: Uuid,
+    },
+    Withdraw {
+        id: Uuid,
+        erase: bool,
+    },
 }

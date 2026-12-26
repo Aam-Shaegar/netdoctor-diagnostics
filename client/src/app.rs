@@ -1,7 +1,10 @@
 use crate::adapters::registry::Registry;
+use crate::adapters::seal::LocalKey;
+use crate::adapters::support::Support;
 use crate::adapters::{DeviceClock, Probes, SystemInterface};
 use crate::domain::*;
 use crate::example::replay_e8;
+use crate::ports::DeliveryStore;
 use crate::repository::LocalDb;
 use crate::service::*;
 use crate::transport::Request;
@@ -10,6 +13,10 @@ use std::path::Path;
 use uuid::Uuid;
 
 pub struct Desktop {
+    support: Support,
+    key: LocalKey,
+    preview: Option<(Uuid, u64, Summary)>,
+    retry_ms: Option<u64>,
     registry: std::path::PathBuf,
     clock: DeviceClock,
     interface: SystemInterface,
@@ -24,12 +31,24 @@ pub struct Desktop {
 
 impl Desktop {
     pub fn open(path: &Path) -> Result<Self> {
+        Self::with_key(path, LocalKey::platform(path.join("queue.key")))
+    }
+
+    pub fn portable(path: &Path) -> Result<Self> {
+        Self::with_key(path, LocalKey::PrivateFile(path.join("queue.key")))
+    }
+
+    fn with_key(path: &Path, key: LocalKey) -> Result<Self> {
         std::fs::create_dir_all(path).map_err(|_| Fault::Storage)?;
         let clock = DeviceClock::default();
         let interface = SystemInterface::default();
         let mut db = LocalDb::open(&path.join("history.sqlite"))?;
         let recovered = db.recover(clock.utc_ms())?;
         Ok(Self {
+            support: Support::configured()?,
+            key,
+            preview: None,
+            retry_ms: Some(0),
             registry: path.join("models"),
             clock,
             probes: Probes::configured(&interface)?,
@@ -41,6 +60,26 @@ impl Desktop {
             due_ms: 0,
             maintenance_ms: 0,
         })
+    }
+
+    fn delivery(&mut self) -> Delivery<'_> {
+        Delivery {
+            store: &mut self.db,
+            seal: &self.key,
+            sender: &self.support,
+            now: self.clock.utc_ms(),
+        }
+    }
+
+    fn schedule(&mut self) -> Result<()> {
+        self.retry_ms = self
+            .db
+            .transfers()?
+            .into_iter()
+            .filter(|x| x.state == DeliveryState::Queued)
+            .map(|x| x.next_ms)
+            .min();
+        Ok(())
     }
 
     fn complete(&mut self) -> Result<()> {
@@ -87,9 +126,18 @@ impl Desktop {
         let now = self.clock.mono_ms();
         if now >= self.maintenance_ms {
             self.maintenance_ms = now + 60 * SECOND;
-            if let Err(error) = self.db.purge(self.clock.utc_ms()) {
+            let utc = self.clock.utc_ms();
+            if let Err(error) = self.db.purge(utc).and_then(|_| self.db.expire(utc)) {
                 self.problem = Some(error.to_string());
             }
+        }
+        let utc = self.clock.utc_ms();
+        if self.active.is_none()
+            && self.retry_ms.is_some_and(|t| utc >= t)
+            && let Err(error) = self.delivery().resume().and_then(|_| self.schedule())
+        {
+            self.problem = Some(error.to_string());
+            self.retry_ms = Some(utc.saturating_add(60 * SECOND));
         }
         if self.active.is_some() {
             self.due_ms.saturating_sub(now).clamp(200, 1_000)
@@ -112,7 +160,7 @@ impl Desktop {
         json!({"lab":self.probes.local_only(), "active": active, "last": self.last, "problem": self.problem})
     }
 
-    fn view(&self, id: Uuid) -> Result<Value> {
+    fn present(&self, id: Uuid) -> Result<(Session, Explanation)> {
         let session = self.db.find(id, self.clock.utc_ms())?;
         let model = Registry {
             root: &self.registry,
@@ -126,6 +174,11 @@ impl Desktop {
             recommendations: !self.registry.join("recommendations.off").exists(),
         }
         .run(&session)?;
+        Ok((session, explain))
+    }
+
+    fn view(&self, id: Uuid) -> Result<Value> {
+        let (session, explain) = self.present(id)?;
         Ok(
             json!({"session": session, "summary": explain.summary, "predictions": explain.predictions}),
         )
@@ -170,7 +223,55 @@ impl Desktop {
             }
             Request::Stop => self.complete()?,
             Request::Open { id } => return self.view(id),
+            Request::Preview { id } => {
+                let (session, explanation) = self.present(id)?;
+                if session.synthetic {
+                    return Err(Fault::Consent);
+                }
+                let preview = Uuid::new_v4();
+                let result = json!({"preview":preview,"summary":explanation.summary,"recipient":self.support.origin()});
+                self.preview = Some((preview, self.clock.mono_ms(), explanation.summary));
+                return Ok(result);
+            }
+            Request::Share {
+                preview,
+                code,
+                support,
+                training,
+            } => {
+                let (expected, started, summary) = self.preview.as_ref().ok_or(Fault::Consent)?;
+                if *expected != preview
+                    || self.clock.mono_ms().saturating_sub(*started) > CODE_LIFETIME
+                    || !support
+                {
+                    return Err(Fault::Consent);
+                }
+                self.db.find(summary.session, self.clock.utc_ms())?;
+                let summary = summary.clone();
+                let submitted = self.delivery().enqueue(summary, code, support, training);
+                self.schedule()?;
+                let item = submitted?;
+                self.preview = None;
+                return Ok(json!(item));
+            }
+            Request::Transfers => {
+                self.db.expire(self.clock.utc_ms())?;
+                return Ok(json!(self.db.transfers()?));
+            }
+            Request::Locate { id } => return Ok(json!(self.delivery().locate(id)?)),
+            Request::Withdraw { id, erase } => {
+                let result = self.delivery().withdraw(id, erase);
+                self.schedule()?;
+                return Ok(json!(result?));
+            }
             Request::Delete { id } => {
+                if self
+                    .preview
+                    .as_ref()
+                    .is_some_and(|(_, _, s)| s.session == id)
+                {
+                    self.preview = None;
+                }
                 if self.active.as_ref().is_some_and(|r| r.session.id == id) {
                     return Err(Fault::Invalid);
                 }

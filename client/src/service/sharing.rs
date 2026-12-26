@@ -16,6 +16,8 @@ pub struct Envelope {
 
 pub trait ReportSender {
     fn send(&self, envelope: &Envelope) -> Result<Receipt>;
+    fn locate(&self, operation: Uuid, key: &str) -> Result<Receipt>;
+    fn abort(&self, operation: Uuid, key: &str) -> Result<()>;
     fn revoke(&self, receipt: Uuid, revoke_key: &str, erase: bool) -> Result<()>;
 }
 
@@ -26,6 +28,11 @@ pub struct ShareReport<'a> {
 
 impl ShareReport<'_> {
     pub fn run(&self, envelope: &Envelope) -> Result<Receipt> {
+        self.validate(envelope)?;
+        self.sender.send(envelope)
+    }
+
+    pub fn validate(&self, envelope: &Envelope) -> Result<()> {
         if !envelope.permission.support {
             return Err(Fault::Consent);
         }
@@ -35,13 +42,13 @@ impl ShareReport<'_> {
             || !envelope
                 .code
                 .bytes()
-                .all(|x| x.is_ascii_uppercase() || x.is_ascii_digit())
+                .all(|x| b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ".contains(&x))
         {
             return Err(Fault::Grant);
         }
         if envelope.summary.schema != FEATURE_SCHEMA || envelope.summary.intervals.is_empty() {
             return Err(Fault::Invalid);
         }
-        self.sender.send(envelope)
+        Ok(())
     }
 }

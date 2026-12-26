@@ -18,6 +18,7 @@ import {
 import { Start } from "./Start";
 import { Live } from "./Live";
 import { History } from "./History";
+import { Transfers } from "./Sharing";
 import { Result } from "./Result";
 import "../shared.css";
 import "./style.css";
@@ -157,7 +158,7 @@ function App() {
             <span>Диагностика сети</span>
             <button onClick={() => change("privacy")} className="status">
               <ShieldCheck />
-              Локальный режим
+              Приватность и доступ
             </button>
           </header>
           {!!error && (
@@ -201,6 +202,7 @@ function App() {
                   Вы решаете, когда вести запись и кому показывать результат.
                 </p>
               </div>
+              <Transfers />
               <section className="panel privacybox">
                 <h2>Что остаётся на устройстве</h2>
                 <p>

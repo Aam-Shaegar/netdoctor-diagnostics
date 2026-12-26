@@ -86,6 +86,12 @@ impl ReportSender for Sender {
         self.0.set(self.0.get() + 1);
         Err(Fault::Unavailable)
     }
+    fn locate(&self, _: Uuid, _: &str) -> Result<Receipt> {
+        Err(Fault::Unavailable)
+    }
+    fn abort(&self, _: Uuid, _: &str) -> Result<()> {
+        Err(Fault::Unavailable)
+    }
     fn revoke(&self, _: Uuid, _: &str, _: bool) -> Result<()> {
         Err(Fault::Unavailable)
     }

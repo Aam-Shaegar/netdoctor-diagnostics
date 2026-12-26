@@ -1,11 +1,6 @@
 import { useState } from "react";
-import {
-  ArrowRight,
-  ChevronDown,
-  FileText,
-  Radio,
-  RefreshCw,
-} from "lucide-react";
+import { ArrowRight, FileText, Radio, RefreshCw } from "lucide-react";
+import { Share } from "./Sharing";
 import { Timeline } from "./Timeline";
 import {
   actions,
@@ -151,28 +146,7 @@ export function Result({
           {preview ? "К разбору" : "Открыть отчёт"}
         </button>
       </div>
-      {preview && (
-        <section className="panel privacybox">
-          <h2>Сводка для поддержки</h2>
-          <p>
-            В отчёт входят час начала UTC, симптом, случайный номер сеанса,
-            интервалы, счётчики, отметки, результаты и основания гипотез. Сырые
-            попытки и адреса не передаются.
-          </p>
-          <p>
-            Ничего не отправлено.{" "}
-            {session.synthetic
-              ? "Эта учебная запись остаётся на устройстве."
-              : ""}
-          </p>
-          <details>
-            <summary>
-              Посмотреть точный состав отчёта <ChevronDown />
-            </summary>
-            <pre>{JSON.stringify(summary, null, 2)}</pre>
-          </details>
-        </section>
-      )}
+      {preview && <Share report={report} />}
       <section className="panel advice">
         <div className="kicker">
           <Radio /> {advice.cause ? "Рабочая гипотеза" : "Что известно"}

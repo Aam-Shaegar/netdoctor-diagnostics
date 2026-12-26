@@ -498,3 +498,78 @@ progress::-webkit-progress-value {
     height: 100px;
   }
 }
+.share-form {
+  display: grid;
+  grid-template-columns: minmax(190px, 0.8fr) minmax(235px, 1.2fr);
+  gap: 18px 26px;
+  align-items: start;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  margin-top: 18px;
+}
+.share-form input[type="text"],
+.share-form #support-code {
+  width: 100%;
+  margin: 8px 0 2px;
+  padding: 12px 14px;
+  border: 1px solid #b2c7c3;
+  border-radius: 10px;
+  font-size: 17px;
+  font-family: ui-monospace, monospace;
+  letter-spacing: 0.06em;
+}
+.share-form .check {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  line-height: 1.45;
+  cursor: pointer;
+  font-size: 14px;
+}
+.share-form input[type="checkbox"] {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  margin: 1px 0;
+  accent-color: var(--teal);
+}
+.share-form .check,
+.share-form .buttons {
+  grid-column: 1/-1;
+}
+.share-form .buttons small {
+  flex: 1;
+  min-width: 210px;
+}
+.share-form .buttons {
+  gap: 20px;
+}
+.transfers h2,
+.receipt {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.receipt {
+  margin: 15px 0;
+  background: #f0f7f5;
+  border-radius: 12px;
+  padding: 15px;
+  line-height: 1.5;
+}
+.transfer {
+  border-top: 1px solid var(--line);
+  padding-bottom: 12px;
+}
+.transfers svg,
+.receipt svg {
+  color: var(--teal);
+}
+.share-form small {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 880px) {
+  .share-form {
+    grid-template-columns: 1fr;
+  }
+}

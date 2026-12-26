@@ -9,7 +9,7 @@ import { chromium } from "playwright-core";
 const database = await mkdtemp(join(tmpdir(), "nd-e2e-"));
 const binary = join(
   process.env.CARGO_TARGET_DIR ?? "target",
-  "debug",
+  process.env.ND_PROFILE ?? "debug",
   process.platform === "win32" ? "netdoctor.exe" : "netdoctor",
 );
 const launch = () =>
@@ -129,7 +129,33 @@ try {
     .getByText(/Нет разрешения/)
     .first()
     .waitFor();
-  await click("Новая проверка");
+  await click("Открыть отчёт");
+  const code = page.getByLabel("Код из обращения");
+  await code.waitFor();
+  const allow = page.getByLabel(/Передать эту сводку/);
+  const study = page.getByLabel(/Разрешить использовать сводку/);
+  assert.equal(await allow.isChecked(), false);
+  assert.equal(await study.isChecked(), false);
+  assert.ok(await button("Передать отчёт").isDisabled());
+  assert.equal(commands.includes("share"), false);
+  await screenshot("preview");
+  if (process.env.ND_TEST_LINK) {
+    await code.fill(process.env.ND_TEST_LINK);
+    assert.ok(await button("Передать отчёт").isDisabled());
+    await allow.check();
+    await click("Передать отчёт");
+    await page.getByText(/Отчёт передан/).waitFor();
+    assert.equal(commands.filter((x) => x === "share").length, 1);
+    await click("Приватность");
+    await click("Отозвать доступ");
+    await page.getByText(/допуск к обучению отозваны/).waitFor();
+    await click("Удалить копию с сервера");
+    await click("Подтвердить удаление");
+    await page.getByText(/нет доступной копии/).waitFor();
+    await click("Проверка");
+  } else {
+    await click("Новая проверка");
+  }
   for (const [width, height] of [
     [780, 610],
     [1440, 900],
@@ -142,7 +168,7 @@ try {
     );
     await screenshot("screen-" + width);
   }
-  assert.equal(commands.includes("send"), false);
+  assert.equal(commands.includes("share"), Boolean(process.env.ND_TEST_LINK));
   assert.deepEqual(outside, []);
   assert.deepEqual(errors, []);
   console.log(

@@ -1,0 +1,8 @@
+-r ../control/requirements.txt
+cffi==2.1.1
+cryptography==51.0.1
+psycopg==3.3.11
+psycopg-binary==3.3.11
+psycopg-pool==3.3.4
+pycparser==3.12
+PyOTP==2.12.5
