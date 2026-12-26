@@ -92,6 +92,34 @@
         "title": "Advice",
         "type": "object"
       },
+      "Artifact": {
+        "properties": {
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "file",
+          "size",
+          "sha256"
+        ],
+        "title": "Artifact",
+        "type": "object"
+      },
       "Case": {
         "properties": {
           "arm": {
@@ -324,6 +352,82 @@
           "hour_utc"
         ],
         "title": "Incident",
+        "type": "object"
+      },
+      "InstallInfo": {
+        "properties": {
+          "artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/Artifact"
+            },
+            "title": "Artifacts",
+            "type": "array"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fingerprint"
+          },
+          "point": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Point"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "point",
+          "version",
+          "channel",
+          "publisher",
+          "fingerprint",
+          "artifacts"
+        ],
+        "title": "InstallInfo",
         "type": "object"
       },
       "Interval": {
@@ -1985,6 +2089,46 @@
         "summary": "Employee"
       }
     },
+    "/downloads/{file}": {
+      "get": {
+        "operationId": "download_downloads__file__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "title": "File",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download"
+      }
+    },
     "/health/live": {
       "get": {
         "operationId": "live_health_live_get",
@@ -2025,6 +2169,24 @@
           }
         },
         "summary": "Ready"
+      }
+    },
+    "/install/info.json": {
+      "get": {
+        "operationId": "info_install_info_json_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Info"
       }
     }
   }

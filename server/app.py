@@ -15,6 +15,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
+from common.publication import Publication
+
 from .adapters import Vault, fingerprint, secret
 from .database import Database
 from .domain import Rejected
@@ -26,6 +28,8 @@ from .service.operations import Operations
 from .transport import routes
 from .transport.accounting import routes as accounting_routes
 from .transport.dispatch import routes as dispatch_routes
+from .transport.install import origin
+from .transport.install import routes as install_routes
 from .transport.operations import routes as operations_routes
 
 MAX_BYTES = 131_072
@@ -42,8 +46,14 @@ def error(code: str, status: int) -> JSONResponse:
 
 
 def create(
-    dsn: str, key: bytes, now: Callable[[], datetime] = utc, partners: Path | None = None
+    dsn: str,
+    key: bytes,
+    now: Callable[[], datetime] = utc,
+    partners: Path | None = None,
+    publication: Publication | None = None,
+    web_point: str | None = None,
 ) -> FastAPI:
+    point = origin(web_point)
     database = Database(dsn)
     service = Service(database, Vault(key), now)
 
@@ -102,6 +112,8 @@ def create(
         result.headers["Content-Security-Policy"] = (
             "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'"
         )
+        if request.url.path.startswith("/install/") and point:
+            result.headers["Content-Security-Policy"] += f"; connect-src 'self' {point}"
         return result
 
     @app.get("/health/live")
@@ -120,15 +132,29 @@ def create(
     app.include_router(dispatch_routes(Integration(service, partner)))
     app.include_router(operations_routes(Operations(service, partner)))
     root = Path(__file__).resolve().parents[1] / "dist"
-    if (root / "portal").is_dir():
-        app.mount("/portal", StaticFiles(directory=root / "portal", html=True), name="portal")
+    app.include_router(install_routes(publication, point))
+    for page in ("portal", "install"):
+        if (root / page).is_dir():
+            app.mount("/" + page, StaticFiles(directory=root / page, html=True), name=page)
     return app
 
 
 def factory() -> FastAPI:
     file = os.environ.get("ND_PARTNERS_FILE")
+    root = os.environ.get("ND_PUBLICATION_DIR")
+    catalog = (
+        Publication.open(
+            Path(root),
+            os.environ["ND_PUBLICATION_KEY"],
+            allow_test=os.getenv("ND_ALLOW_TEST_DOWNLOADS") == "1",
+        )
+        if root
+        else None
+    )
     return create(
         os.environ["ND_DATABASE_URL"],
         secret(Path(os.environ["ND_VAULT_FILE"])),
         partners=Path(file) if file else None,
+        publication=catalog,
+        web_point=os.environ.get("ND_WEB_POINT"),
     )

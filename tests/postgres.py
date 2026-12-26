@@ -42,7 +42,7 @@ def main():
         tempfile.TemporaryDirectory(dir="/tmp", prefix="nd-pg-") as directory,
         cluster(Path(directory)) as env,
     ):
-        for arguments in (["pytest", "-q"], ["tests.live"], ["tests.portal"]):
+        for arguments in (["pytest", "-q"], ["tests.live"], ["tests.portal"], ["tests.install"]):
             subprocess.run([sys.executable, "-m", *arguments], check=True, env=env)
 
 
