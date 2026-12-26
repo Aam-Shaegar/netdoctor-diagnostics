@@ -1,0 +1,16 @@
+name: Verification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 tools/guard.py --history
+      - run: python3 -m unittest discover -s tools
+      - run: git archive -o "$RUNNER_TEMP/netdoctor.zip" HEAD
+      - run: python3 tools/guard.py --zip "$RUNNER_TEMP/netdoctor.zip"

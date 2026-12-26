@@ -1,0 +1,16 @@
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+extend-select = ["I", "UP", "B", "SIM", "RUF100"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "tools"]
+addopts = "-ra"
+
+[tool.mypy]
+python_version = "3.12"
+check_untyped_defs = true
+warn_unused_ignores = true
+disallow_any_generics = true
