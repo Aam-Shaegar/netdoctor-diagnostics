@@ -1,3 +1,4 @@
+use crate::adapters::registry::Registry;
 use crate::adapters::{DeviceClock, Probes, SystemInterface};
 use crate::domain::*;
 use crate::example::replay_e8;
@@ -9,6 +10,7 @@ use std::path::Path;
 use uuid::Uuid;
 
 pub struct Desktop {
+    registry: std::path::PathBuf,
     clock: DeviceClock,
     interface: SystemInterface,
     probes: Probes,
@@ -28,6 +30,7 @@ impl Desktop {
         let mut db = LocalDb::open(&path.join("history.sqlite"))?;
         let recovered = db.recover(clock.utc_ms())?;
         Ok(Self {
+            registry: path.join("models"),
             clock,
             probes: Probes::configured(&interface)?,
             interface,
@@ -111,10 +114,16 @@ impl Desktop {
 
     fn view(&self, id: Uuid) -> Result<Value> {
         let session = self.db.find(id, self.clock.utc_ms())?;
+        let model = Registry {
+            root: &self.registry,
+            trusted: option_env!("ND_MODEL_PUBLIC_KEY").unwrap_or(""),
+            now: self.clock.utc_ms(),
+        }
+        .load();
         let explain = ExplainEpisode {
-            predictor: None,
+            predictor: Some(&model),
             utc_ms: self.clock.utc_ms(),
-            recommendations: true,
+            recommendations: !self.registry.join("recommendations.off").exists(),
         }
         .run(&session)?;
         Ok(

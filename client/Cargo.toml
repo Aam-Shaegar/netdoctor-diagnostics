@@ -5,6 +5,11 @@ edition = "2024"
 rust-version = "1.100"
 
 [dependencies]
+tract-onnx = "=0.22.7"
+ed25519-dalek = "2.2.0"
+sha2 = "0.10.9"
+hex = "0.4.3"
+tempfile = "3.27"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
@@ -17,6 +22,3 @@ objc2-core-wlan = "0.3.2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_WiFi", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
-
-[dev-dependencies]
-tempfile = "3.27"

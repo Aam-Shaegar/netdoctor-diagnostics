@@ -26,3 +26,5 @@ impl Clock for DeviceClock {
             .map_or(0, |d| d.as_millis() as u64)
     }
 }
+pub mod model;
+pub mod registry;

@@ -63,6 +63,7 @@ impl ExplainEpisode<'_> {
         if !self.recommendations {
             advice.cause = None;
             advice.action = Action::Observe;
+            advice.evidence = Evidence::Disabled;
         } else if let Prediction::Scored {
             version,
             cause,

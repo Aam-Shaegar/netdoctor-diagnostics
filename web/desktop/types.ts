@@ -174,6 +174,7 @@ export function reading(p: Probe | undefined) {
   return "hit" in p ? p.hit + " мс" : reasons[p.absent];
 }
 export const message: Record<string, string> = {
+  disabled: "Рекомендации приостановлены. Все наблюдения сохранены.",
   offline: "Устройство не видит маршрут в сеть.",
   instrument_down:
     "Подтверждён сбой контрольного узла. Его данные нельзя использовать для оценки линии.",
