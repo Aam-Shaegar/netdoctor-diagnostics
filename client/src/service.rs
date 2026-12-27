@@ -100,6 +100,7 @@ impl ExplainEpisode<'_> {
                 hour_utc: session.utc_ms / HOUR,
                 symptom: session.symptom,
                 schema: FEATURE_SCHEMA.to_owned(),
+                rules: Some(RULESET.to_owned()),
                 intervals,
                 first: initial,
                 refined,

@@ -77,6 +77,7 @@ class Summary(Body):
     hour_utc: int = Field(strict=True, ge=0, le=1_139_568)
     symptom: Literal["call", "slow", "disconnect"]
     schema_id: Literal["diagnose.v1"] = Field(alias="schema")
+    rules: Annotated[str, Field(pattern=r"^rules\.v[1-9][0-9]{0,3}$")] | None = None
     intervals: list[Interval] = Field(min_length=1, max_length=32)
     first: Advice
     refined: Advice | None

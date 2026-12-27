@@ -16,7 +16,9 @@ from .quality import THRESHOLD, TOLERANCE, metrics
 from .train import data_digest
 
 
-def verify(bundle: Path, public: str, binary: Path, source: Path | None) -> Row:
+def verify(
+    bundle: Path, public: str, binary: Path, source: Path | None, stress_seed: int | None = None
+) -> Row:
     body = (bundle / "manifest.json").read_bytes()
     Ed25519PublicKey.from_public_bytes(bytes.fromhex(public)).verify(
         (bundle / "manifest.sig").read_bytes(), body
@@ -25,6 +27,14 @@ def verify(bundle: Path, public: str, binary: Path, source: Path | None) -> Row:
     rows = dataset(source, manifest["seed"])
     if manifest["origin"] != rows[0]["origin"] or manifest["data_sha256"] != data_digest(rows):
         raise ValueError("Набор отличается от зафиксированной версии")
+    if stress_seed is not None:
+        if (
+            manifest["origin"] != "synthetic"
+            or stress_seed == manifest["seed"]
+            or source is not None
+        ):
+            raise ValueError("Нужен новый seed искусственного набора")
+        rows = dataset(None, stress_seed)
     test = [r for r in rows if r["split"] == "test"]
     pairs = [
         {"first": r["first"], "after": r["after"] if stage else None}
@@ -69,6 +79,9 @@ def verify(bundle: Path, public: str, binary: Path, source: Path | None) -> Row:
         raise ValueError("Неверное действие в E8")
     summary: Row = {
         "origin": manifest["origin"],
+        "set": "independent_simulation" if stress_seed is not None else "fixed",
+        "data_seed": stress_seed if stress_seed is not None else manifest["seed"],
+        "input_sha256": data_digest(test),
         "version": manifest["version"],
         "pairs": len(outputs),
         "max_abs_error": delta,
@@ -99,13 +112,18 @@ def main() -> None:
     parser.add_argument("--public", type=Path, required=True)
     parser.add_argument("--dataset", type=Path)
     parser.add_argument("--binary", type=Path)
+    parser.add_argument("--stress-seed", type=int)
     args = parser.parse_args()
     default = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "debug/examples/evaluate"
     if sys.platform == "win32":
         default = default.with_suffix(".exe")
     try:
         report = verify(
-            args.bundle, args.public.read_text().strip(), args.binary or default, args.dataset
+            args.bundle,
+            args.public.read_text().strip(),
+            args.binary or default,
+            args.dataset,
+            args.stress_seed,
         )
     except (ValueError, TypeError, KeyError, OSError):
         raise SystemExit(

@@ -51,6 +51,7 @@ def scenario(target: Path, model: Path) -> dict[str, object]:
         assert evaluate("open", id=session) == report
         trail = audit()
         assert len(trail) == 4 and len(audit(version)) == 3
+        assert all(row["result"]["rules"] == report["summary"]["rules"] for row in trail)
         assert len({row["result"]["input_sha256"] for row in trail}) == 1
         metrics = subprocess.check_output([manager, "stats", root, version], timeout=30)
         assert not json.loads(metrics)["latest_12h"]["episodes"]

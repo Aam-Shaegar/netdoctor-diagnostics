@@ -40,6 +40,7 @@ export function Details({ stats }: { stats: Stats[] }) {
                   <th>Пропуски</th>
                   <th>Медиана</th>
                   <th>p95</th>
+                  <th>Разброс</th>
                   <th>Недоступно</th>
                 </tr>
               </thead>
@@ -66,6 +67,9 @@ export function Details({ stats }: { stats: Stats[] }) {
                         {r.median_ms === null ? "—" : r.median_ms + " мс"}
                       </td>
                       <td>{r.p95_ms === null ? "—" : r.p95_ms + " мс"}</td>
+                      <td>
+                        {r.spread_ms === null ? "—" : r.spread_ms + " мс"}
+                      </td>
                       <td>
                         {Object.entries(r.missing)
                           .map(
@@ -109,6 +113,14 @@ export function Details({ stats }: { stats: Stats[] }) {
                       : "неизвестен"),
               )
               .join(", ")}
+          </p>
+          <p>
+            Совместные пропуски ответов шлюза и узла A ·{" "}
+            {s.simultaneous === null
+              ? "нет сопоставимых попыток"
+              : (s.simultaneous * 100).toLocaleString("ru-RU", {
+                  maximumFractionDigits: 1,
+                }) + "%"}
           </p>
           {s.deviation_ms !== null && (
             <p>Начало отклонения · {elapsed(s.deviation_ms)}</p>
@@ -177,6 +189,7 @@ export function Result({
             </p>
           </details>
         )}
+        {summary.rules && <small>Правила · {summary.rules}</small>}
         {last?.status === "expired" && (
           <small>Срок модели истёк. Показаны результаты правил.</small>
         )}

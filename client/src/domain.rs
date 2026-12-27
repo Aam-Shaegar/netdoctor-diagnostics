@@ -12,7 +12,7 @@ pub const SECOND: u64 = 1_000;
 pub const HOUR: u64 = 3_600 * SECOND;
 pub const LOCAL_TTL: u64 = 24 * HOUR;
 pub const PROFILE_SCHEMA: u32 = 3;
-pub const RULESET: &str = "rules.v2";
+pub const RULESET: &str = "rules.v3";
 pub const CONFIDENCE_THRESHOLD: f32 = 0.90;
 pub const FEATURE_SCHEMA: &str = "diagnose.v1";
 
@@ -259,6 +259,8 @@ pub struct Summary {
     pub hour_utc: u64,
     pub symptom: Symptom,
     pub schema: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<String>,
     pub intervals: Vec<WindowStats>,
     pub first: Advice,
     pub refined: Option<Advice>,

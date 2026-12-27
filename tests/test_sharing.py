@@ -288,3 +288,23 @@ async def test_remaining_grants_are_revocable_without_revealing_code(api):
         await api.http.delete("report-links/" + link["id"], headers=replacement)
     ).status_code == 204
     assert not (await api.http.get("cases/" + case, headers=agent)).json()["grants"]
+
+
+async def test_optional_ruleset_is_linked_to_the_immutable_report(api):
+    agent = await api.login()
+    case = await api.case(agent)
+    old = await api.report(agent, case)
+    saved = (await api.send(old)).raise_for_status().json()
+    assert (await api.send(old)).json() == saved
+    new = await api.report(agent, case)
+    new["summary"]["rules"] = "rules.v3"
+    linked = (await api.send(new)).raise_for_status().json()
+    assert (await api.send(new)).json() == linked
+    detail = (await api.http.get("cases/" + case, headers=agent)).json()
+    all_summaries = {r["id"]: r["summary"] for r in detail["reports"]}
+    assert "rules" not in all_summaries[saved["id"]]
+    assert all_summaries[linked["id"]]["rules"] == "rules.v3"
+    new["summary"]["rules"] = "rules.v2"
+    assert (await api.send(new)).status_code == 409
+    new["summary"]["rules"] = "other"
+    assert (await api.send(new)).status_code == 422

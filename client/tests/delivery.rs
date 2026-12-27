@@ -240,3 +240,15 @@ fn queue_migration_bound_and_key_integrity() {
     key.forget().unwrap();
     assert!(key.open(item.details.id, &raw).is_err());
 }
+
+#[test]
+fn legacy_report_omits_the_absent_rules_field_on_resend() {
+    let dir = tempdir().unwrap();
+    let mut db = LocalDb::open(&dir.path().join("history")).unwrap();
+    let mut original = serde_json::to_value(sample(&mut db)).unwrap();
+    assert_eq!(original["rules"], RULESET);
+    original.as_object_mut().unwrap().remove("rules");
+    let previous: Summary = serde_json::from_value(original.clone()).unwrap();
+    assert!(previous.rules.is_none());
+    assert_eq!(serde_json::to_value(previous).unwrap(), original);
+}

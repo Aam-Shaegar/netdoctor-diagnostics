@@ -58,9 +58,40 @@ impl Series {
             && (self.loss.is_some_and(|x| x >= 0.05) || self.p95_ms.is_some_and(|ms| ms > 250))
     }
 
+    fn sustained(&self) -> bool {
+        self.attempts >= 5
+            && ((self.missed >= 2 && self.loss.is_some_and(|x| x >= 0.05))
+                || (self.p95_ms.is_some_and(|ms| ms > 250)
+                    && (self.attempts.saturating_sub(self.missed) >= 20
+                        || self.median_ms.is_some_and(|ms| ms > 250.0))))
+    }
+
     pub fn steady(&self) -> bool {
         self.attempts >= 5 && self.missed == 0 && self.p95_ms.is_some_and(|ms| ms <= 250)
     }
+}
+
+fn shared_loss(window: &WindowStats) -> bool {
+    let g = &window.gateway;
+    let a = &window.alpha;
+    if g.attempts != a.attempts
+        || g.attempts < 5
+        || g.missed < 2
+        || a.missed < 2
+        || g.missed == g.attempts
+        || !g.missing.is_empty()
+        || !a.missing.is_empty()
+    {
+        return false;
+    }
+    let Some((gateway, alpha)) = g.loss.zip(a.loss) else {
+        return false;
+    };
+    let overlap = gateway.min(alpha);
+    overlap >= 0.05
+        && window
+            .simultaneous
+            .is_some_and(|both| both >= overlap * 0.5 && both <= overlap)
 }
 
 pub fn diagnose(current: &WindowStats, before: Option<&WindowStats>) -> Advice {
@@ -91,6 +122,8 @@ pub fn diagnose(current: &WindowStats, before: Option<&WindowStats>) -> Advice {
     }
     if current.change == Change::Cable
         && current.medium == Medium::Ethernet
+        && current.health == [Health::Up; 2]
+        && current.vpn == Some(false)
         && g.steady()
         && a.steady()
         && b.steady()
@@ -100,7 +133,7 @@ pub fn diagnose(current: &WindowStats, before: Option<&WindowStats>) -> Advice {
                 && prev.gateway.impaired()
                 && prev.gateway.missed < prev.gateway.attempts
                 && prev.alpha.impaired()
-                && !prev.health.contains(&Health::Down)
+                && prev.health == [Health::Up; 2]
                 && prev.vpn == current.vpn
                 && prev.load_failures == 0
                 && prev.load_bytes == current.load_bytes
@@ -119,21 +152,38 @@ pub fn diagnose(current: &WindowStats, before: Option<&WindowStats>) -> Advice {
         && g.missed < g.attempts
         && (a.impaired() || b.impaired())
     {
-        return advice(Some(Cause::Wireless), Compare, LocalLoss);
+        if current.dns.steady()
+            && current.health[0] == Health::Up
+            && current.vpn == Some(false)
+            && current.load_failures == 0
+            && shared_loss(current)
+        {
+            return advice(Some(Cause::Wireless), Compare, LocalLoss);
+        }
+        return advice(None, Compare, Insufficient);
     }
     if current.dns.impaired() && g.steady() && (a.steady() || b.steady()) {
-        return advice(Some(Cause::Dns), CheckName, NameSlow);
+        return advice(
+            current.dns.sustained().then_some(Cause::Dns),
+            CheckName,
+            NameSlow,
+        );
     }
     if g.steady()
-        && a.impaired()
-        && b.impaired()
+        && a.sustained()
+        && b.sustained()
+        && current.dns.steady()
         && current.health == [Health::Up; 2]
         && current.vpn == Some(false)
     {
         return advice(Some(Cause::Beyond), CheckLine, MultipleSlow);
     }
     if g.steady() && ((a.impaired() && b.steady()) || (b.impaired() && a.steady())) {
-        return advice(None, Repeat, OneSlow);
+        let isolated = (a.sustained() || b.sustained())
+            && current.health == [Health::Up; 2]
+            && current.vpn == Some(false)
+            && current.dns.steady();
+        return advice(isolated.then_some(Cause::External), Repeat, OneSlow);
     }
     if g.steady() && a.steady() && b.steady() {
         return advice(None, Observe, NoDeviation);

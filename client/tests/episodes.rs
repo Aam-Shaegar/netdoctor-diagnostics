@@ -158,3 +158,47 @@ fn latency_at_all_points_suggests_a_light_test_without_naming_a_cause() {
     assert_eq!(case.evidence, Evidence::Load);
     assert_eq!(case.action, Action::PauseLoad);
 }
+
+#[test]
+fn wireless_requires_matching_missed_replies_before_comparison() {
+    let source = replay_e8(0).unwrap();
+    let mut before = WindowStats::from(&source.intervals[0]);
+    assert_eq!(diagnose(&before, None).cause, Some(Cause::Wireless));
+    before.simultaneous = Some(0.0);
+    let separate = diagnose(&before, None);
+    assert_eq!(separate.cause, None);
+    assert_eq!(separate.action, Action::Compare);
+    before.simultaneous = Some(0.1);
+    before.dns = before.alpha.clone();
+    assert_eq!(diagnose(&before, None).cause, None);
+    before.dns = WindowStats::from(&source.intervals[0]).dns;
+    before.gateway.missing.insert("denied".into(), 2);
+    assert_eq!(diagnose(&before, None).cause, None);
+}
+
+#[test]
+fn isolated_target_needs_a_healthy_reference_and_repetition() {
+    let mut session = replay_e8(0).unwrap();
+    let interval = &mut session.intervals[1];
+    for s in &mut interval.samples {
+        s.alpha = Probe::Timeout;
+    }
+    let mut window = WindowStats::from(&*interval);
+    let assessment = diagnose(&window, None);
+    assert_eq!(assessment.cause, Some(Cause::External));
+    assert_eq!(assessment.action, Action::Repeat);
+    assert_eq!(assessment.evidence, Evidence::OneSlow);
+    window.health[0] = Health::Unknown;
+    assert_eq!(diagnose(&window, None).cause, None);
+    window.health[0] = Health::Up;
+    window.vpn = None;
+    assert_eq!(diagnose(&window, None).cause, None);
+    window.vpn = Some(false);
+    window.alpha = window.beta.clone();
+    window.alpha.attempts = 5;
+    window.alpha.missed = 1;
+    window.alpha.loss = Some(0.2);
+    assert_eq!(diagnose(&window, None).cause, None);
+    window.beta = window.alpha.clone();
+    assert_ne!(diagnose(&window, None).cause, Some(Cause::Beyond));
+}

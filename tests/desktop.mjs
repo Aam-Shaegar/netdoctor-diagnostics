@@ -95,6 +95,8 @@ try {
     .first()
     .waitFor();
   await page.getByText(/19 из 180/).waitFor();
+  await page.getByText("Правила · rules.v3").waitFor();
+  await page.getByText(/Совместные пропуски.*10%/).waitFor();
   await screenshot("episode");
   await page.getByRole("combobox", { name: "Интервал" }).selectOption("1");
   await click("Открыть отчёт");

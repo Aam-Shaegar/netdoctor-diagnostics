@@ -301,6 +301,7 @@ function Findings({ reports }: { reports: Received[] }) {
             {actions[advice.action]}
           </p>
           {s.refined && <p>Первая оценка · {message[s.first.evidence]}</p>}
+          {s.rules && <small>Правила · {s.rules}</small>}
         </div>
       </section>
       <Details stats={s.intervals} />
