@@ -14,6 +14,7 @@ import httpx
 
 from common.files import private
 
+from .loopback import start
 from .watch import poll
 
 HOSTS = ("http://127.0.0.1:8711", "http://127.0.0.1:8712")
@@ -32,6 +33,8 @@ def stop(process: subprocess.Popen[bytes]) -> None:
 @contextmanager
 def points(
     ports: tuple[int, int],
+    *,
+    env: dict[str, str] | None = None,
 ) -> Iterator[tuple[list[subprocess.Popen[bytes]], dict[str, str]]]:
     keys = {site: secrets.token_urlsafe(32) for site in ("east", "west")}
     processes: list[subprocess.Popen[bytes]] = []
@@ -40,23 +43,13 @@ def points(
         private(path, json.dumps(keys).encode())
         try:
             for port in ports:
-                args = [
-                    sys.executable,
-                    "-m",
-                    "uvicorn",
-                    "control.point:create_app",
-                    "--factory",
-                    "--host",
-                    "127.0.0.1",
-                    "--port",
-                    str(port),
-                    "--no-access-log",
-                    "--log-level",
-                    "warning",
-                ]
-                processes.append(
-                    subprocess.Popen(args, env={**os.environ, "ND_WITNESS_FILE": str(path)})
-                )
+                settings = {
+                    key: value
+                    for key, value in os.environ.items()
+                    if not key.startswith(("ND_", "PG", "UVICORN_"))
+                }
+                settings.update(env or {}, ND_WITNESS_FILE=str(path))
+                processes.append(start("point", port, settings))
             with httpx.Client(timeout=1, trust_env=False) as http:
                 for port in ports:
                     for _ in range(100):
