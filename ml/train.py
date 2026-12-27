@@ -4,6 +4,7 @@ import json
 import platform
 import time
 from datetime import UTC, date, datetime, timedelta
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
@@ -13,13 +14,22 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from scipy.special import softmax
 from sklearn.ensemble import GradientBoostingClassifier
 
-from .data import CLASSES, SCHEMA, SEED, Row, columns, dataset, features
+from common.files import protected
+
+from .data import CLASSES, SCHEMA, SEED, Row, columns, dataset, features, validate
 from .export import export
 from .quality import THRESHOLD, TOLERANCE, metrics, temperature
 
 
 def canonical(value: Any) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+
+
+def data_digest(rows: list[Row]) -> str:
+    stable = [
+        {k: v for k, v in row.items() if k not in {"review_sha256", "valid_until"}} for row in rows
+    ]
+    return hashlib.sha256(canonical(stable)).hexdigest()
 
 
 def matrix(rows: list[Row]) -> tuple[np.ndarray, np.ndarray]:
@@ -93,16 +103,17 @@ def variant(rows: list[Row], radio: bool, seed: int, dest: Path) -> tuple[Row, R
 
 def train(dest: Path, source: Path | None, key_file: Path | None, expires: date, seed: int) -> None:
     started = time.monotonic()
+    cpu = time.process_time()
     if source and not key_file:
         raise ValueError("Для партнёрской выборки обязателен ключ реестра")
     key = (
-        Ed25519PrivateKey.from_private_bytes(key_file.read_bytes())
+        Ed25519PrivateKey.from_private_bytes(protected(key_file, 32))
         if key_file
         else Ed25519PrivateKey.generate()
     )
     rows = dataset(source, seed)
     dest.mkdir(mode=0o700, parents=True, exist_ok=False)
-    digest = hashlib.sha256(canonical(rows)).hexdigest()
+    digest = data_digest(rows)
     results: Row = {}
     versions: Row = {}
     combined: Row = {"first": [], "after": []}
@@ -112,6 +123,8 @@ def train(dest: Path, source: Path | None, key_file: Path | None, expires: date,
         results[name] = segment
         for stage, batch in outputs.items():
             combined[stage].extend(batch)
+    if source:
+        validate(rows)
     until = int(datetime.combine(expires, datetime.min.time(), tzinfo=UTC).timestamp() * 1000)
     manifest = {
         "schema": SCHEMA,
@@ -139,6 +152,26 @@ def train(dest: Path, source: Path | None, key_file: Path | None, expires: date,
         "version": manifest["version"],
         "environment": [platform.machine(), platform.system(), platform.python_version()],
         "elapsed_seconds": time.monotonic() - started,
+        "cpu_seconds": time.process_time() - cpu,
+        "model_bytes": sum((dest / f"{name}.onnx").stat().st_size for name in versions),
+        "dependencies": {
+            name: version(name)
+            for name in (
+                "numpy",
+                "scipy",
+                "scikit-learn",
+                "onnx",
+                "onnxruntime",
+                "cryptography",
+                "pydantic",
+            )
+        },
+        "data_sha256": digest,
+        "seed": seed,
+        "review_batches": sorted({r["review_sha256"] for r in rows if source}),
+        "split_sizes": {
+            part: sum(r["split"] == part for r in rows) for part in ("train", "calibration", "test")
+        },
         "evaluation": results,
     }
     (dest / "evaluation.json").write_text(json.dumps(report, indent=2))
@@ -156,7 +189,12 @@ def main() -> None:
         "--expires", type=date.fromisoformat, default=datetime.now(UTC).date() + timedelta(days=90)
     )
     args = parser.parse_args()
-    train(args.dest, args.dataset, args.key_file, args.expires, args.seed)
+    try:
+        train(args.dest, args.dataset, args.key_file, args.expires, args.seed)
+    except (ValueError, TypeError, KeyError, OSError):
+        raise SystemExit(
+            "Ошибка подготовки кандидата. Проверьте согласия, выборки, происхождение, ключ и новый каталог"
+        ) from None
 
 
 if __name__ == "__main__":

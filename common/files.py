@@ -3,7 +3,7 @@ import stat
 from pathlib import Path
 
 
-def secret(path: Path) -> bytes:
+def protected(path: Path, limit: int) -> bytes:
     if path.is_symlink():
         raise ValueError("Недопустимая ссылка на ключ")
     options = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
@@ -11,10 +11,17 @@ def secret(path: Path) -> bytes:
         info = os.fstat(source.fileno())
         if not stat.S_ISREG(info.st_mode) or (info.st_mode & 0o077 and os.name != "nt"):
             raise ValueError("Файл ключа должен быть доступен только владельцу")
-        data = source.read(1_048_577)
-        if len(data) > 1_048_576 or not data.strip():
+        data = source.read(limit + 1)
+        if len(data) > limit or not data:
             raise ValueError("Неверный размер файла ключа")
-        return data.strip()
+        return data
+
+
+def secret(path: Path) -> bytes:
+    data = protected(path, 1_048_576).strip()
+    if not data:
+        raise ValueError("Ключ не может быть пустым")
+    return data
 
 
 def private(path: Path, value: bytes) -> None:

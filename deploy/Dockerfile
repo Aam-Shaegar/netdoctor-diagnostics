@@ -24,7 +24,7 @@ CMD ["python","-m","deploy.observer"]
 FROM runtime AS application
 COPY server/requirements.txt ./server/
 RUN python -m pip install --no-cache-dir --no-deps --only-binary=:all: -r server/requirements.txt && python -m pip check
-COPY common/publication.py ./common/
+COPY common/publication.py common/signals.py ./common/
 COPY server/ ./server/
 COPY --from=browser /work/dist/portal ./dist/portal
 COPY --from=browser /work/dist/install ./dist/install

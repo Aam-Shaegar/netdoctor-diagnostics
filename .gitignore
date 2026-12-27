@@ -41,6 +41,8 @@
 *.pt
 *.ckpt
 *.csv
+*.jsonl
+*.hex
 *.parquet
 *.npy
 *.npz

@@ -280,5 +280,6 @@ class Queries(Accounting, DispatchQueries, OperationsQueries):
             "(SELECT 1 FROM receipts r WHERE r.grant_id=g.id)",
             (now,),
         )
+        self.conn.execute("DELETE FROM review_permits WHERE expires_at<=%s", (now,))
         self.conn.execute("DELETE FROM cancelled_operations WHERE expires_at<=%s", (now,))
         return removed

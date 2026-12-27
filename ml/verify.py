@@ -13,7 +13,7 @@ from scipy.special import softmax
 
 from .data import CLASSES, Row, dataset, features
 from .quality import THRESHOLD, TOLERANCE, metrics
-from .train import canonical
+from .train import data_digest
 
 
 def verify(bundle: Path, public: str, binary: Path, source: Path | None) -> Row:
@@ -23,7 +23,7 @@ def verify(bundle: Path, public: str, binary: Path, source: Path | None) -> Row:
     )
     manifest = json.loads(body)
     rows = dataset(source, manifest["seed"])
-    if manifest["data_sha256"] != hashlib.sha256(canonical(rows)).hexdigest():
+    if manifest["origin"] != rows[0]["origin"] or manifest["data_sha256"] != data_digest(rows):
         raise ValueError("Набор отличается от зафиксированной версии")
     test = [r for r in rows if r["split"] == "test"]
     pairs = [
@@ -103,9 +103,14 @@ def main() -> None:
     default = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "debug/examples/evaluate"
     if sys.platform == "win32":
         default = default.with_suffix(".exe")
-    report = verify(
-        args.bundle, args.public.read_text().strip(), args.binary or default, args.dataset
-    )
+    try:
+        report = verify(
+            args.bundle, args.public.read_text().strip(), args.binary or default, args.dataset
+        )
+    except (ValueError, TypeError, KeyError, OSError):
+        raise SystemExit(
+            "Сверка не выполнена. Проверьте подпись, выборку, сроки согласий и совместимость комплекта"
+        ) from None
     print(json.dumps(report, indent=2))
 
 

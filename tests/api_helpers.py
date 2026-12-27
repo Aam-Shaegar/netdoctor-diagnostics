@@ -47,7 +47,9 @@ def isolated(dsn, through=None):
                 with psycopg.connect(active) as owner:
                     owner.execute((Path(__file__).parents[1] / "deploy/roles.sql").read_text())
                     owner.execute(
-                        sql.SQL("GRANT USAGE ON SCHEMA {} TO nd_api, nd_delivery").format(schema)
+                        sql.SQL(
+                            "GRANT USAGE ON SCHEMA {} TO nd_api, nd_delivery, nd_review"
+                        ).format(schema)
                     )
             yield active
         finally:

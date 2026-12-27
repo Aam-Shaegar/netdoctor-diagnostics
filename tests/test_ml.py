@@ -31,12 +31,17 @@ def test_nd09_no_group_leak_or_future_fields(records):
 
 def test_nd04_inputs_are_mask_specific(records):
     sample = deepcopy(records[0]["first"])
+    sample["medium"] = "wifi"
     sample["radio_dbm"] = None
     basic = features(sample)
     assert len(basic) == len(columns(False))
     sample["radio_dbm"] = -72
     assert features(sample) == [*basic, -72]
     assert len(features(sample)) == len(columns(True))
+    sample["medium"] = "ethernet"
+    with pytest.raises(ValueError):
+        features(sample)
+    sample["medium"] = "wifi"
     sample["radio_dbm"] = 0
     with pytest.raises(ValueError):
         features(sample)

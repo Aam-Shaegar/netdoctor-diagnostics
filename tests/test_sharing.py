@@ -145,16 +145,26 @@ async def test_revocation_erasure_and_purge(api):
     database.start()
     try:
         org = api.query("SELECT org FROM receipts")[0][0]
-        with database.transaction() as tx:
-            assert tx.training_ids(org, api.now) == []
+        assert (
+            api.query(
+                "SELECT receipt_id FROM label_evidence WHERE org=%s AND expires_at>%s",
+                (org, api.now),
+            )
+            == []
+        )
         key = {"Authorization": "Bearer " + value["revoke_key"]}
         route = "reports/" + str(rid)
         assert (await api.http.delete(route, headers=agent)).status_code == 404
         assert (await api.http.post(route + "/revoke", headers=key)).status_code == 204
         assert (await api.http.get("cases/" + case, headers=agent)).json()["reports"] == []
         assert (await api.send(value)).status_code == 410
-        with database.transaction() as tx:
-            assert tx.training_ids(org, api.now) == []
+        assert (
+            api.query(
+                "SELECT receipt_id FROM label_evidence WHERE org=%s AND expires_at>%s",
+                (org, api.now),
+            )
+            == []
+        )
         for _ in range(2):
             assert (await api.http.delete(route, headers=key)).status_code == 204
         assert api.query("SELECT count(*) FROM report_bodies") == [(0,)]

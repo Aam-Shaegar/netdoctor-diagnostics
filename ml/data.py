@@ -1,9 +1,14 @@
 import json
 import math
 import random
+import re
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+
+from common.files import protected
+from common.signals import Interval
 
 CLASSES = ("device", "wireless", "load", "beyond", "dns", "external")
 SIGNALS = ("gateway", "alpha", "beta", "dns")
@@ -22,13 +27,31 @@ def columns(radio: bool) -> list[str]:
 
 
 def features(first: Row, after: Row | None = None) -> list[float]:
-    if any(w and (w["vpn"] or "down" in w["health"]) for w in (first, after)):
+    if any(
+        w and (w["vpn"] or "down" in w["health"] or w["medium"] == "offline")
+        for w in (first, after)
+    ):
         raise ValueError("Недопустимый статус наблюдения")
     for w in (first, after):
         if w is None:
             continue
+        if (
+            w["medium"] not in {"wifi", "ethernet", "mobile", "other"}
+            or len(w["health"]) != 2
+            or set(w["health"]) - {"up", "unknown"}
+        ):
+            raise ValueError("Недопустимый канал или статус узла")
         for key in SIGNALS:
             series = w[key]
+            if (
+                any(
+                    type(series[k]) is not int
+                    for k in ("attempts", "missed", "p95_ms", "spread_ms")
+                )
+                or any(type(series[k]) not in (float, int) for k in ("loss", "median_ms"))
+                or not 0 <= series["spread_ms"] <= series["p95_ms"]
+            ):
+                raise ValueError("Недопустимое значение серии")
             if not (
                 5 <= series["attempts"] <= 86400 and 0 <= series["missed"] < series["attempts"]
             ):
@@ -39,6 +62,8 @@ def features(first: Row, after: Row | None = None) -> list[float]:
                 raise ValueError("Счётчики не совпали с долей пропусков")
             if not 0 <= series["median_ms"] <= series["p95_ms"] <= 60000:
                 raise ValueError("Нарушен порядок квантилей")
+    if type(first["simultaneous"]) not in (int, float) or not 0 <= first["simultaneous"] <= 1:
+        raise ValueError("Нет совместного измерения")
     x = [float(first[name][key]) for name in SIGNALS for key in STATS]
     x += [
         first["simultaneous"],
@@ -50,7 +75,11 @@ def features(first: Row, after: Row | None = None) -> list[float]:
     x += [after[key]["loss"] - first[key]["loss"] if after else 0.0 for key in SIGNALS[:3]]
     x += [after[key]["p95_ms"] - first[key]["p95_ms"] if after else 0.0 for key in SIGNALS]
     if first["radio_dbm"] is not None:
-        if not -127 <= first["radio_dbm"] < 0:
+        if (
+            type(first["radio_dbm"]) is not int
+            or first["medium"] != "wifi"
+            or not -127 <= first["radio_dbm"] < 0
+        ):
             raise ValueError("Неверный уровень сигнала")
         x.append(first["radio_dbm"])
     if not all(math.isfinite(v) for v in x):
@@ -147,15 +176,90 @@ def synthetic(seed: int = SEED) -> Iterator[Row]:
             }
 
 
+PARTNER_FIELDS = {
+    "origin",
+    "study",
+    "basis",
+    "review_sha256",
+    "valid_until",
+    "sample",
+    "split",
+    "line",
+    "home",
+    "event",
+    "period",
+    "operator",
+    "router",
+    "allowed",
+    "confirmed",
+    "cause",
+    "first",
+    "after",
+}
+DIGESTS = {
+    "study",
+    "basis",
+    "review_sha256",
+    "sample",
+    "line",
+    "home",
+    "event",
+    "operator",
+    "router",
+}
+
+
+def validate_partner(row: Row, now: int) -> None:
+    if (
+        set(row) != PARTNER_FIELDS
+        or row["origin"] != "partner"
+        or row["allowed"] is not True
+        or row["confirmed"] is not True
+        or type(row["valid_until"]) is not int
+        or row["valid_until"] <= now
+        or row["valid_until"] > now + 86400
+        or any(
+            not isinstance(row[k], str) or not re.fullmatch(r"[a-f0-9]{64}", row[k])
+            for k in DIGESTS
+        )
+    ):
+        raise ValueError("Требуется полная запись куратора с действующим разрешением")
+    for field in ("first", "after"):
+        window = row[field]
+        if field == "after" and window is None:
+            continue
+        interval = Interval.model_validate(window)
+        if interval.change not in ({"start"} if field == "first" else {"cable", "near", "retest"}):
+            raise ValueError("Нарушена граница вмешательства")
+        if (
+            window.get("vpn") is not False
+            or window.get("health") != ["up", "up"]
+            or window.get("load_failures", 0)
+        ):
+            raise ValueError("Сравнение требует доступных узлов и проверенного канала")
+    after = row["after"]
+    first = row["first"]
+    if after is not None and (
+        after["start_ms"] < first["start_ms"] + first["duration_ms"]
+        or after["load_bytes"] != first["load_bytes"]
+    ):
+        raise ValueError("Окна несопоставимы")
+
+
+def read_partner(path: Path) -> list[Row]:
+    rows = []
+    for line in protected(path, 128 * 1024 * 1024).splitlines():
+        if line.strip():
+            row = json.loads(line)
+            if not isinstance(row, dict) or row.get("origin") != "partner":
+                raise ValueError("Нельзя смешивать источники")
+            if row.get("allowed") is True and row.get("confirmed") is True:
+                rows.append(row)
+    return rows
+
+
 def dataset(path: Path | None, seed: int) -> list[Row]:
-    if path is None:
-        rows = list(synthetic(seed))
-    else:
-        with path.open(encoding="utf-8") as source:
-            rows = [json.loads(line) for line in source if line.strip()]
-        if any(row.get("origin") != "partner" for row in rows):
-            raise ValueError("Нельзя смешивать источники")
-        rows = [r for r in rows if r.get("allowed") is True and r.get("confirmed") is True]
+    rows = list(synthetic(seed)) if path is None else read_partner(path)
     validate(rows)
     return rows
 
@@ -163,8 +267,26 @@ def dataset(path: Path | None, seed: int) -> list[Row]:
 def validate(rows: list[Row]) -> None:
     seen: dict[tuple[str, str], str] = {}
     periods: dict[str, set[int]] = {k: set() for k in ("train", "calibration", "test")}
+    origins = {row["origin"] for row in rows}
+    if len(origins) != 1 or not origins <= {"partner", "synthetic"}:
+        raise ValueError("Требуется один источник")
+    if "partner" in origins:
+        now = int(time.time())
+        for row in rows:
+            validate_partner(row, now)
+        if len({r["study"] for r in rows}) != 1 or len({r["sample"] for r in rows}) != len(rows):
+            raise ValueError("Разные исследования или повтор исхода")
     for row in rows:
         split = row["split"]
+        if (
+            type(row["period"]) is not int
+            or row["period"] < 0
+            or any(
+                not isinstance(row[k], str) or not row[k].strip()
+                for k in ("line", "home", "event", "operator", "router")
+            )
+        ):
+            raise ValueError("Неверный период или пустая группа")
         if split not in periods or row["cause"] not in CLASSES or not row["allowed"]:
             raise ValueError("Недопустимый класс, разрешение или выборка")
         periods[split].add(row["period"])

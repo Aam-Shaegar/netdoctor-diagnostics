@@ -9,7 +9,7 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from common.files import private
+from common.files import private, protected
 from common.publication import SUFFIXES
 from common.publication import name as installer_name
 
@@ -17,9 +17,7 @@ SUPPORTED = set(SUFFIXES)
 
 
 def signing_key(path: Path) -> Ed25519PrivateKey:
-    if path.is_symlink() or not path.is_file() or (os.name != "nt" and path.stat().st_mode & 0o077):
-        raise ValueError("Закройте доступ к ключу выпуска")
-    return Ed25519PrivateKey.from_private_bytes(path.read_bytes())
+    return Ed25519PrivateKey.from_private_bytes(protected(path, 32))
 
 
 def initialize(destination: Path) -> None:

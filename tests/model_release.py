@@ -9,6 +9,8 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from common.files import private
+
 
 def main() -> None:
     target = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "debug"
@@ -16,7 +18,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as root:
         base = Path(root)
         key = base / "key"
-        key.write_bytes(Ed25519PrivateKey.generate().private_bytes_raw())
+        private(key, Ed25519PrivateKey.generate().private_bytes_raw())
         today = datetime.now(UTC).date()
         versions = []
         for label, days in [("first", 30), ("next", 60), ("expired", -1)]:

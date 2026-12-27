@@ -106,10 +106,14 @@ pub fn features(first: &WindowStats, after: Option<&WindowStats>) -> Option<Vec<
                 || item.median_ms? < 0.0
                 || item.median_ms? > f64::from(item.p95_ms?)
                 || item.p95_ms? > 60000
+                || item.spread_ms? > item.p95_ms?
             {
                 return None;
             }
         }
+    }
+    if !(0.0..=1.0).contains(&first.simultaneous?) {
+        return None;
     }
     let mut values = Vec::with_capacity(29);
     for s in series(first) {
@@ -141,7 +145,7 @@ pub fn features(first: &WindowStats, after: Option<&WindowStats>) -> Option<Vec<
         values.push(b.p95_ms? as f32 - a.p95_ms? as f32);
     }
     if let Some(level) = first.radio_dbm {
-        if !(-127..0).contains(&level) {
+        if first.medium != Medium::Wifi || !(-127..0).contains(&level) {
             return None;
         }
         values.push(f32::from(level));

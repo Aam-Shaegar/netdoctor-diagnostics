@@ -183,12 +183,3 @@ class Accounting:
             """,
                 (org, now, now, now, org, since, until),
             ).fetchall()
-
-    def training_ids(self, org: UUID, now: datetime) -> list[UUID]:
-        self.conn.execute("SELECT set_config('netdoctor.org',%s,true)", (str(org),))
-        return [
-            row[0]
-            for row in self.conn.execute(
-                "SELECT receipt_id FROM label_evidence WHERE org=%s AND expires_at>%s", (org, now)
-            )
-        ]

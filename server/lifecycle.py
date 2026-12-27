@@ -26,6 +26,7 @@ COLUMNS = {
     "retired_periods": "period,active,billable,total_minor",
 }
 PURGE_ORDER = (
+    "review_permits",
     "incident_scope",
     "incidents",
     "observations",
@@ -133,6 +134,8 @@ def access(dsn: str, slug: str, action: str) -> dict[str, int]:
                 "UPDATE {} SET revoked_at=now() WHERE org=%s AND revoked_at IS NULL" + condition
             )
             changed[table] = conn.execute(query.format(sql.Identifier(table)), (org,)).rowcount
+        if action in {"suspend", "fence"}:
+            conn.execute("DELETE FROM review_permits WHERE org=%s", (org,))
         if action != "fence":
             conn.execute(
                 "UPDATE organizations SET enabled=%s,integration=false,revision=revision+1 WHERE id=%s",
