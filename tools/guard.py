@@ -30,7 +30,15 @@ def git(*args: str) -> bytes:
 
 
 def validate(name: str, data: bytes) -> None:
-    if DENIED.search(name) or ".." in PurePosixPath(name).parts or name.startswith("/"):
+    path = PurePosixPath(name)
+    if (
+        DENIED.search(name)
+        or ".." in path.parts
+        or not path.parts
+        or path.is_absolute()
+        or path.as_posix() != name.removesuffix("/")
+        or re.search(r"[\\:\x00-\x1f\x7f]", name)
+    ):
         raise ValueError("запрещённое имя")
     if len(data) > LIMIT or b"\0" in data:
         raise ValueError("двоичный или слишком большой файл")
@@ -42,18 +50,31 @@ def validate(name: str, data: bytes) -> None:
             raise ValueError("возможный сетевой адрес")
 
 
-def scan_tree(ref: str, seen: set[tuple[str, str]]) -> None:
-    for entry in git("ls-tree", "-rz", ref).split(b"\0"):
+def read_blob(reader, oid: str, size: int) -> bytes:
+    if not 0 <= size <= LIMIT:
+        raise ValueError("недопустимый размер файла")
+    reader.stdin.write(f"{oid}\n".encode())
+    reader.stdin.flush()
+    if reader.stdout.readline() != f"{oid} blob {size}\n".encode():
+        raise ValueError("неожиданный заголовок объекта")
+    data = reader.stdout.read(size)
+    if len(data) != size or reader.stdout.read(1) != b"\n":
+        raise ValueError("оборвано чтение объекта")
+    return data
+
+
+def scan_tree(ref: str, seen: set[tuple[str, str]], reader) -> None:
+    for entry in git("ls-tree", "-rzl", ref).split(b"\0"):
         if not entry:
             continue
         meta, name = entry.decode().split("\t", 1)
-        mode, kind, oid = meta.split()
-        if (name, oid) in seen:
-            continue
+        mode, kind, oid, size = meta.split()
         if mode not in {"100644", "100755"} or kind != "blob":
             raise ValueError(f"{name}: запрещённая ссылка")
+        if (name, oid) in seen:
+            continue
         try:
-            validate(name, git("cat-file", "blob", oid))
+            validate(name, read_blob(reader, oid, int(size)))
         except ValueError as exc:
             raise ValueError(f"{name}: {exc}") from exc
         seen.add((name, oid))
@@ -88,12 +109,18 @@ def main() -> None:
         print("Проверен архив исходников")
         return
     seen: set[tuple[str, str]] = set()
-    scan_tree(git("write-tree").decode().strip(), seen)
-    if args.history:
-        for ref in git("rev-list", "--all").decode().splitlines():
-            scan_tree(ref, seen)
-            validate("commit", git("show", "-s", "--format=%B", ref))
-        validate("tags", git("tag", "--format=%(contents)"))
+    command = ["git", "cat-file", "--batch"]
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as reader:
+        scan_tree(git("write-tree").decode().strip(), seen, reader)
+        if args.history:
+            for ref in git("rev-list", "--all").decode().splitlines():
+                scan_tree(ref, seen, reader)
+            for message in git("log", "--all", "--format=%B", "-z").split(b"\0"):
+                validate("commit", message)
+            validate("tags", git("tag", "--format=%(contents)"))
+        reader.stdin.close()
+        if reader.wait() != 0:
+            raise ValueError("не удалось прочитать все объекты")
     print(f"Проверено версий файлов: {len(seen)}")
 
 

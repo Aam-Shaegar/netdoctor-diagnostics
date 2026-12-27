@@ -8,8 +8,8 @@
   },
   "scripts": {
     "build": "tsc --noEmit && node web/build.mjs",
-    "format": "prettier --write web",
-    "check": "prettier --check web && npm run build",
+    "format": "prettier --write web \"tests/*.mjs\"",
+    "check": "prettier --check web \"tests/*.mjs\" && npm run build",
     "icons": "tauri icon web/mark.svg --output src-tauri/icons",
     "desktop": "npm run icons && tauri build --bundles app",
     "tauri": "tauri",

@@ -5,8 +5,9 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import Mock, patch
 
-from guard import LIMIT, scan_zip, validate
+from guard import LIMIT, read_blob, scan_tree, scan_zip, validate
 
 
 class PublicationGuard(unittest.TestCase):
@@ -32,6 +33,30 @@ class PublicationGuard(unittest.TestCase):
             archive.writestr("../out", b"a")
         with self.assertRaises(ValueError):
             scan_zip(buf.getvalue())
+
+    def test_changed_type_for_same_path_and_blob(self):
+        blob = "0" * 40
+        entry = f"120000 blob {blob}    9\trecord\0".encode()
+        with patch("guard.git", return_value=entry), self.assertRaises(ValueError):
+            scan_tree("HEAD", {("record", blob)}, Mock())
+
+    def test_bad_objects(self):
+        blob = "0" * 40
+        header = f"{blob} blob 4\n".encode()
+        reader = Mock(stdin=io.BytesIO())
+        reader.stdout = io.BytesIO(header + b"test\n")
+        self.assertEqual(read_blob(reader, blob, 4), b"test")
+        for data in (b"nothing", header + b"te", header + b"test.", header + b"test"):
+            reader.stdout = io.BytesIO(data)
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                read_blob(reader, blob, 4)
+        with self.assertRaises(ValueError):
+            read_blob(reader, blob, LIMIT + 1)
+
+    def test_ambiguous_names(self):
+        for name in (r"folder\record", "C:/record", "entry\nnext", "name/./other"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                validate(name, b"example")
 
     def test_forced_add(self):
         with tempfile.TemporaryDirectory() as root:
