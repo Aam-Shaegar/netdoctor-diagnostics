@@ -3,7 +3,7 @@ use crate::domain::*;
 use crate::service::{LOAD_BYTES, MeasurementSource, RecordObservation};
 use reqwest::{Url, blocking::Client, redirect::Policy};
 use std::io::Read;
-use std::net::ToSocketAddrs;
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -35,11 +35,13 @@ pub fn http(timeout: Duration) -> Result<Client> {
         .map_err(|_| Fault::Unavailable)
 }
 
+type Resolution = (Probe, Option<SocketAddr>);
+
 pub struct Probes {
     network: SystemInterface,
     client: Client,
     points: [Url; 2],
-    resolver: Option<mpsc::Receiver<Probe>>,
+    resolver: Option<mpsc::Receiver<Resolution>>,
 }
 
 fn elapsed(started: Instant) -> Probe {
@@ -111,33 +113,62 @@ impl Probes {
             .any(|url| matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")))
     }
 
-    fn dns(&mut self) -> Probe {
+    fn resolve(&mut self) -> Resolution {
         if let Some(rx) = self.resolver.take()
             && matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty))
         {
             self.resolver = Some(rx);
-            return Probe::Absent(Missing::Skipped);
+            return (Probe::Absent(Missing::Skipped), None);
         }
-        let Some(host) = self.points[0].domain().map(str::to_owned) else {
-            return Probe::Absent(Missing::Unsupported);
+        let point = &self.points[0];
+        let Some(port) = point.port_or_known_default() else {
+            return (Probe::Absent(Missing::Unsupported), None);
+        };
+        let Some(host) = point.domain().map(str::to_owned) else {
+            let socket = point
+                .host_str()
+                .and_then(|value| value.trim_matches(['[', ']']).parse().ok())
+                .map(|ip| SocketAddr::new(ip, port));
+            return (Probe::Absent(Missing::Unsupported), socket);
         };
         let (tx, rx) = mpsc::sync_channel(1);
         thread::spawn(move || {
             let start = Instant::now();
-            let result = match (host.as_str(), 443).to_socket_addrs() {
-                Ok(addresses) if addresses.len() > 0 => elapsed(start),
-                _ => Probe::Absent(Missing::Instrument),
+            let socket = (host.as_str(), port)
+                .to_socket_addrs()
+                .ok()
+                .and_then(|list| list.min_by_key(|address| !address.is_ipv4()));
+            let signal = if socket.is_some() {
+                elapsed(start)
+            } else {
+                Probe::Absent(Missing::Instrument)
             };
-            let _ = tx.send(result);
+            let _ = tx.send((signal, socket));
         });
         match rx.recv_timeout(LIGHT_TIMEOUT) {
-            Ok(probe) => probe,
+            Ok(resolved) => resolved,
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 self.resolver = Some(rx);
-                Probe::Timeout
+                (Probe::Timeout, None)
             }
-            Err(_) => Probe::Absent(Missing::Instrument),
+            Err(_) => (Probe::Absent(Missing::Instrument), None),
         }
+    }
+
+    fn handshake(&mut self) -> (Probe, Probe) {
+        let start = Instant::now();
+        let (dns, addr) = self.resolve();
+        let remaining = LIGHT_TIMEOUT.saturating_sub(start.elapsed());
+        let Some(addr) = addr.filter(|_| remaining >= Duration::from_millis(10)) else {
+            return (dns, Probe::Absent(Missing::Skipped));
+        };
+        let tcp = Instant::now();
+        let connected = match TcpStream::connect_timeout(&addr, remaining) {
+            Ok(_) => elapsed(tcp),
+            Err(error) if error.kind() == std::io::ErrorKind::TimedOut => Probe::Timeout,
+            Err(_) => Probe::Absent(Missing::Instrument),
+        };
+        (dns, connected)
     }
 
     fn load(&self) -> Result<u32> {
@@ -150,9 +181,15 @@ impl Probes {
             .send()
             .and_then(|r| r.error_for_status())
             .map_err(|_| Fault::Unavailable)?;
+        if body.content_length() != Some(u64::from(LOAD_BYTES)) {
+            return Err(Fault::Unavailable);
+        }
         let mut limited = body.take(u64::from(LOAD_BYTES));
         let n =
             std::io::copy(&mut limited, &mut std::io::sink()).map_err(|_| Fault::Unavailable)?;
+        if n != u64::from(LOAD_BYTES) {
+            return Err(Fault::Unavailable);
+        }
         Ok(n as u32)
     }
 }
@@ -162,7 +199,7 @@ impl MeasurementSource for Probes {
         let points = self.points.clone();
         let client = self.client.clone();
         let interface = self.network.clone();
-        let (gateway, alpha, beta, dns) = thread::scope(|scope| {
+        let (gateway, alpha, beta, (dns, tcp)) = thread::scope(|scope| {
             let a = scope.spawn(|| check(&client, &points[0]));
             let b = scope.spawn(|| check(&client, &points[1]));
             let g = scope.spawn(|| {
@@ -174,7 +211,7 @@ impl MeasurementSource for Probes {
                     interface.probe_gateway()
                 }
             });
-            let dns = self.dns();
+            let dns = self.handshake();
             let missing = Probe::Absent(Missing::Instrument);
             (
                 g.join().unwrap_or(missing),
@@ -183,6 +220,16 @@ impl MeasurementSource for Probes {
                 dns,
             )
         });
+        let (load_bytes, load_missing) = if !request.load {
+            (0, None)
+        } else if !self.network.unchanged() {
+            (0, Some(Missing::Skipped))
+        } else {
+            match self.load() {
+                Ok(bytes) => (bytes, None),
+                Err(_) => (0, Some(Missing::Instrument)),
+            }
+        };
         Ok(Sample {
             at_ms: request.at_ms,
             gateway,
@@ -190,7 +237,9 @@ impl MeasurementSource for Probes {
             beta: beta.0,
             dns,
             health: [0, 1].map(|i| merge(alpha.1[i], beta.1[i])),
-            load_bytes: if request.load { self.load()? } else { 0 },
+            tcp,
+            load_bytes,
+            load_missing,
         })
     }
 }

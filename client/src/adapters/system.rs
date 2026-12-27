@@ -38,6 +38,22 @@ pub struct SystemInterface {
 }
 
 impl SystemInterface {
+    pub(super) fn unchanged(&self) -> bool {
+        let Some(latest) = platform::current(false) else {
+            return false;
+        };
+        let Ok(route) = self.active.lock() else {
+            return false;
+        };
+        route.as_ref().is_some_and(|previous| {
+            previous.device == latest.device
+                && previous.medium == latest.medium
+                && previous.gateway == latest.gateway
+                && previous.vpn == latest.vpn
+                && latest.medium != Medium::Offline
+        })
+    }
+
     pub(super) fn probe_gateway(&self) -> Probe {
         let gateway = self
             .active

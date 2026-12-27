@@ -84,6 +84,8 @@ class Interval(Body):
     alpha: Series
     beta: Series
     dns: Series
+    tcp: Series | None = None
+    load_failures: Count = 0
     health: list[Health] = Field(min_length=2, max_length=2)
     simultaneous: Fraction | None
     load_bytes: int = Field(strict=True, ge=0, le=1_000_000_000)
@@ -106,7 +108,9 @@ class Interval(Body):
             s.attempts + sum(s.missing.values())
             for s in (self.gateway, self.alpha, self.beta, self.dns)
         }
-        if len(samples) != 1:
+        if self.tcp is not None:
+            samples.add(self.tcp.attempts + sum(self.tcp.missing.values()))
+        if len(samples) != 1 or self.load_failures > max(samples):
             raise ValueError("Серии получены в разных окнах")
         if self.simultaneous is not None and min(self.gateway.attempts, self.alpha.attempts) == 0:
             raise ValueError("Нет сопоставимых измерений")

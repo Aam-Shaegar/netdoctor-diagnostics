@@ -93,6 +93,8 @@ pub fn diagnose(current: &WindowStats, before: Option<&WindowStats>) -> Advice {
         && current.medium == Medium::Ethernet
         && g.steady()
         && a.steady()
+        && b.steady()
+        && current.load_failures == 0
         && before.is_some_and(|prev| {
             prev.medium == Medium::Wifi
                 && prev.gateway.impaired()
@@ -100,10 +102,17 @@ pub fn diagnose(current: &WindowStats, before: Option<&WindowStats>) -> Advice {
                 && prev.alpha.impaired()
                 && !prev.health.contains(&Health::Down)
                 && prev.vpn == current.vpn
+                && prev.load_failures == 0
                 && prev.load_bytes == current.load_bytes
         })
     {
         return advice(Some(Cause::Wireless), MoveNear, CableStable);
+    }
+    if [g, a, b]
+        .into_iter()
+        .all(|series| series.impaired() && series.missed == 0)
+    {
+        return advice(None, PauseLoad, Load);
     }
     if current.medium == Medium::Wifi
         && g.impaired()

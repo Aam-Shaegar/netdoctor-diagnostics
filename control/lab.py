@@ -87,7 +87,11 @@ def fault_test(http: httpx.Client, keys: dict[str, str], first: subprocess.Popen
     stop(first)
     time.sleep(1.1)
     publish(http, keys, HOSTS)
-    executable = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "debug/netdoctor"
+    executable = (
+        Path(os.environ.get("CARGO_TARGET_DIR", "target"))
+        / os.getenv("ND_PROFILE", "debug")
+        / "netdoctor"
+    )
     if sys.platform == "win32":
         executable = executable.with_suffix(".exe")
     with tempfile.TemporaryDirectory() as tmp:

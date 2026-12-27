@@ -245,6 +245,28 @@ async def test_abort_before_and_after_lost_reply(api):
         assert not api.query("SELECT receipt_id FROM report_bodies")
 
 
+async def test_optional_tcp_preserves_old_retry_and_is_validated_if_present(api):
+    from server.adapters import fingerprint
+
+    agent = await api.login()
+    case = await api.case(agent)
+    old = await api.report(agent, case)
+    old_hash = fingerprint({"client": "0.1.0", **old})
+    receipt = (await api.send(old)).raise_for_status().json()
+    assert (await api.send(old)).json() == receipt
+    value = await api.report(agent, case)
+    window = value["summary"]["intervals"][0]
+    window["tcp"] = copy.deepcopy(window["dns"])
+    window["tcp"]["missing"] = {"denied": 1}
+    assert (await api.send(value)).status_code == 422
+    window["tcp"]["missing"] = {}
+    window["load_failures"] = 1
+    assert (await api.send(value)).status_code == 200
+    view = (await api.http.get("cases/" + case, headers=agent)).json()
+    assert len(view["reports"]) == 2
+    assert old_hash in [bytes(row[0]) for row in api.query("SELECT fingerprint FROM receipts")]
+
+
 async def test_remaining_grants_are_revocable_without_revealing_code(api):
     agent = await api.login()
     case = await api.case(agent)

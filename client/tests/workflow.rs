@@ -34,6 +34,8 @@ impl MeasurementSource for Source {
             alpha: Probe::Hit(16),
             beta: Probe::Hit(19),
             dns: Probe::Hit(5),
+            tcp: Probe::Hit(8),
+            load_missing: None,
             health: [Health::Up; 2],
             load_bytes: if request.load { LOAD_BYTES } else { 0 },
         })

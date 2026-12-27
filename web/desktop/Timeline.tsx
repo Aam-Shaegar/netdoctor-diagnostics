@@ -9,7 +9,8 @@ import {
   type Span,
   type Probe,
 } from "./types";
-const hues = ["#078566", "#526bb9", "#8e5caf", "#b45d0d"];
+const hues = ["#078566", "#526bb9", "#8e5caf", "#b45d0d", "#b6487b"];
+const dashes = ["", "8 3", "2 3", "10 3 2 3", "5 2 2 2"];
 const latency = (p: Probe) =>
   typeof p === "object" && "hit" in p ? p.hit : null;
 
@@ -29,6 +30,12 @@ export function Timeline({
   const end = Math.max(
     start + 1000,
     segment.end_ms ?? samples.at(-1)?.at_ms ?? start,
+    segment.marks_ms.at(-1) ?? start,
+  );
+  const divisions = Math.min(4, Math.floor((end - start) / 1000));
+  const ticks = Array.from(
+    { length: divisions + 1 },
+    (_, idx) => idx / divisions,
   );
   const ms = Math.max(
     50,
@@ -37,7 +44,9 @@ export function Timeline({
   const max = Math.ceil(ms / 10) * 10;
   const x = (t: number) => 30 + ((t - start) / (end - start)) * 720;
   const y = (v: number) => 145 - (v / max) * 120;
-  const item = samples[focus ?? samples.length - 1] ?? samples.at(-1);
+  const focused = samples.findIndex((sample) => sample.at_ms === focus);
+  const position = focused < 0 ? samples.length - 1 : focused;
+  const item = samples[position];
   return (
     <section className="panel timeline">
       <header>
@@ -60,13 +69,28 @@ export function Timeline({
         )}
       </header>
       {!samples.length ? (
-        <div className="empty small">В этом интервале пока нет попыток</div>
+        <div className="empty small">
+          В этом интервале пока нет попыток
+          {segment.marks_ms.length > 0 && (
+            <p>Сейчас зависло · {segment.marks_ms.map(elapsed).join(", ")}</p>
+          )}
+        </div>
       ) : (
         <>
           <div className="legend">
             {signalNames.map((name, n) => (
               <span key={name}>
-                <i style={{ background: hues[n] }} />
+                <svg width="20" height="10" aria-hidden="true">
+                  <line
+                    x1="0"
+                    x2="20"
+                    y1="6"
+                    y2="6"
+                    stroke={hues[n]}
+                    strokeWidth={3}
+                    strokeDasharray={dashes[n]}
+                  />
+                </svg>{" "}
                 {signals[name]}
               </span>
             ))}
@@ -94,7 +118,7 @@ export function Timeline({
                 </text>
               </g>
             ))}
-            {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+            {ticks.map((t) => (
               <text
                 key={t}
                 x={x(start + (end - start) * t)}
@@ -122,15 +146,17 @@ export function Timeline({
             )}
             {signalNames.map((key, n) => {
               let d = "";
-              let on = false;
+              let previous: number | null = null;
               for (const s of samples) {
                 const ms = latency(s[key]);
                 if (ms === null) {
-                  on = false;
+                  previous = null;
                   continue;
                 }
-                d += (on ? "L" : "M") + x(s.at_ms) + "," + y(ms) + " ";
-                on = true;
+                const joined =
+                  previous !== null && s.at_ms - previous <= 65_000;
+                d += (joined ? "L" : "M") + x(s.at_ms) + "," + y(ms) + " ";
+                previous = s.at_ms;
               }
               return (
                 <path
@@ -139,6 +165,7 @@ export function Timeline({
                   stroke={hues[n]}
                   strokeWidth={2}
                   fill="none"
+                  strokeDasharray={dashes[n]}
                   strokeLinejoin="round"
                 />
               );
@@ -166,14 +193,29 @@ export function Timeline({
                 strokeDasharray="3 4"
               />
             )}
+            {item &&
+              signalNames.map((name, n) => {
+                const ms = latency(item[name]);
+                return ms === null ? null : (
+                  <circle
+                    key={name}
+                    cx={x(item.at_ms)}
+                    cy={y(ms)}
+                    r={3.5}
+                    fill={hues[n]}
+                    stroke="white"
+                  />
+                );
+              })}
           </svg>
           <input
             aria-label="Время попытки"
             type="range"
             min={0}
             max={samples.length - 1}
-            value={focus ?? samples.length - 1}
-            onChange={(e) => setFocus(+e.target.value)}
+            value={position}
+            aria-valuetext={item && elapsed(item.at_ms)}
+            onChange={(e) => setFocus(samples[+e.target.value]?.at_ms ?? null)}
           />
           {item && (
             <div className="readings">

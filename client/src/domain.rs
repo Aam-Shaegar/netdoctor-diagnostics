@@ -12,7 +12,7 @@ pub const SECOND: u64 = 1_000;
 pub const HOUR: u64 = 3_600 * SECOND;
 pub const LOCAL_TTL: u64 = 24 * HOUR;
 pub const PROFILE_SCHEMA: u32 = 3;
-pub const RULESET: &str = "rules.v1";
+pub const RULESET: &str = "rules.v2";
 pub const CONFIDENCE_THRESHOLD: f32 = 0.90;
 pub const FEATURE_SCHEMA: &str = "diagnose.v1";
 
@@ -121,8 +121,16 @@ pub struct Sample {
     pub alpha: Probe,
     pub beta: Probe,
     pub dns: Probe,
+    #[serde(default = "unmeasured")]
+    pub tcp: Probe,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub load_missing: Option<Missing>,
     pub health: [Health; 2],
     pub load_bytes: u32,
+}
+
+fn unmeasured() -> Probe {
+    Probe::Absent(Missing::Skipped)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -194,7 +194,10 @@ impl Recorder {
             load,
             link: new,
         })?;
-        if sample.at_ms != now || sample.load_bytes > LOAD_BYTES || (!load && sample.load_bytes > 0)
+        if sample.at_ms != now
+            || sample.load_bytes > LOAD_BYTES
+            || (!load && (sample.load_bytes > 0 || sample.load_missing.is_some()))
+            || (sample.load_bytes > 0 && sample.load_missing.is_some())
         {
             return Err(Fault::Invalid);
         }

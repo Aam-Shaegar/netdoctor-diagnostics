@@ -4,6 +4,7 @@ import {
   elapsed,
   reading,
   signals,
+  reasons,
   signalNames,
   type Active,
   type Command,
@@ -88,6 +89,12 @@ export function Live({
             Завершить
           </button>
         </div>
+        {last?.load_missing && (
+          <p role="status">
+            Нагрузочная проверка не завершена. {reasons[last.load_missing]}.
+            Остальные измерения продолжаются.
+          </p>
+        )}
         <small role="status">
           {span.marks_ms.length
             ? "Отметка сохранена в " + elapsed(span.marks_ms.at(-1)!) + " · "

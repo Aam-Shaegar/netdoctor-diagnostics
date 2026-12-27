@@ -114,6 +114,11 @@ try {
   await page.getByLabel(/Проверять текущий шлюз/).uncheck();
   await click("Начать проверку");
   await heading("Проверяем связь");
+  await page.getByText("TCP к узлу A").first().waitFor();
+  const ticks = await page.locator(".timeline > svg text").allTextContents();
+  assert.equal(new Set(ticks).size, ticks.length);
+  assert.ok((await page.locator(".timeline > svg circle").count()) >= 1);
+  await screenshot("live");
   await button("Сейчас зависло").focus();
   await page.keyboard.press("Enter");
   await page.getByText(/Отметка сохранена/).waitFor();

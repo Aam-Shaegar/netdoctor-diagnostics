@@ -46,6 +46,7 @@ class Counter(socketserver.ThreadingTCPServer):
     def __init__(self, port: int, target: int) -> None:
         self.target = target
         self.total = 0
+        self.handshakes = 0
         self.first: float | None = None
         self.successes = 0
         self.lock = threading.Lock()
@@ -57,6 +58,7 @@ class Pipe(socketserver.BaseRequestHandler):
 
     def handle(self) -> None:
         progress = Progress()
+        sent = False
         with (
             socket.create_connection(("127.0.0.1", self.server.target), 2) as node,
             selectors.DefaultSelector() as streams,
@@ -69,7 +71,12 @@ class Pipe(socketserver.BaseRequestHandler):
                         raise TypeError("Ожидался сокет стенда")
                     block = key.fileobj.recv(65536)
                     if not block:
+                        if not sent and key.fileobj is self.request:
+                            with self.server.lock:
+                                self.server.handshakes += 1
                         return
+                    if key.fileobj is self.request:
+                        sent = True
                     key.data.sendall(block)
                     with self.server.lock:
                         if key.fileobj is node:
@@ -97,18 +104,22 @@ def cpu_time(child: subprocess.Popen[bytes]) -> float:
     return (times[2].value + times[3].value) / 10_000_000
 
 
-def measure(binary: Path, seconds: int, ports: tuple[int, int]) -> dict[str, object]:
+def measure(
+    binary: Path, seconds: int, ports: tuple[int, int], nodes: tuple[int, int] = UPSTREAM
+) -> dict[str, object]:
+    if len(set(ports + nodes)) != 4 or any(not 1024 <= p <= 65535 for p in ports + nodes):
+        raise ValueError("Для стенда нужны четыре разных пользовательских порта")
     digest = hashlib.sha256(binary.read_bytes()).hexdigest()
-    targets = tuple(f"http://127.0.0.1:{port}" for port in UPSTREAM)
+    targets = tuple(f"http://127.0.0.1:{port}" for port in nodes)
     with (
-        points(UPSTREAM) as (_, keys),
+        points(nodes) as (_, keys),
         httpx.Client(timeout=2, trust_env=False) as http,
         tempfile.TemporaryDirectory() as directory,
         ExitStack() as stack,
     ):
         publish(http, keys, (targets[0], targets[1]))
         counters = []
-        for port, upstream in zip(ports, UPSTREAM, strict=True):
+        for port, upstream in zip(ports, nodes, strict=True):
             counter = stack.enter_context(Counter(port, upstream))
             threading.Thread(target=counter.serve_forever, daemon=True).start()
             stack.callback(counter.shutdown)
@@ -141,7 +152,8 @@ def measure(binary: Path, seconds: int, ports: tuple[int, int]) -> dict[str, obj
             sum(row[key]["attempts"] - row[key]["missed"] for row in intervals)
             for key in ("alpha", "beta")
         ]
-        if min(totals) < seconds // 30 * 0.95:
+        handshakes = [counter.handshakes for counter in counters]
+        if min(*totals, handshakes[0]) < seconds // 30 * 0.95:
             raise RuntimeError("Контрольные точки были недоступны или процесс приостановлен")
         return {
             "platform": platform.system(),
@@ -153,6 +165,7 @@ def measure(binary: Path, seconds: int, ports: tuple[int, int]) -> dict[str, obj
             "http_bytes_both_directions": sum(c.total for c in counters),
             "first_response_seconds": round(min(c.first for c in counters if c.first) - start, 3),
             "successful_http_responses": totals,
+            "tcp_connections_without_payload": handshakes,
             "retained_in_ring": retained,
             "meets_local_budgets": 100 * cpu / elapsed <= 1.0
             and sum(c.total for c in counters) <= 5_000_000 * seconds / 3600,
@@ -166,8 +179,14 @@ if __name__ == "__main__":
     parser.add_argument("--seconds", type=int, default=3600, choices=range(30, 86401), metavar="N")
     parser.add_argument("--ports", type=int, nargs=2, default=(8711, 8712))
     parser.add_argument("--binary", type=Path)
+    parser.add_argument("--nodes", type=int, nargs=2, default=UPSTREAM)
     args = parser.parse_args()
     default = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "release/netdoctor"
     if sys.platform == "win32":
         default = default.with_suffix(".exe")
-    print(json.dumps(measure(args.binary or default, args.seconds, tuple(args.ports)), indent=2))
+    print(
+        json.dumps(
+            measure(args.binary or default, args.seconds, tuple(args.ports), tuple(args.nodes)),
+            indent=2,
+        )
+    )

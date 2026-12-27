@@ -259,7 +259,7 @@ export function Start({
                     lab ? "Локальный стенд" : "Контрольные узлы",
                     lab
                       ? "Без проверки интернета"
-                      : "Два соединения и время DNS",
+                      : "Время DNS и TCP, ответы двух узлов",
                   ],
                 ] as const
               ).map(([Component, title, note], i) => {

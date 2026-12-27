@@ -41,6 +41,7 @@ def main():
                     sample = active["session"]["intervals"][-1]["samples"][-1]
                     assert sample["health"] == ["up", "up"]
                     assert "hit" in sample["alpha"] and "hit" in sample["beta"]
+                    assert "hit" in sample["dns"] and "hit" in sample["tcp"]
                     assert sample["gateway"] == {"absent": "denied"} and not sample["load_bytes"]
                     if n == 0:
                         first.append(time.monotonic() - start)

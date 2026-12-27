@@ -71,12 +71,17 @@ def routes(service: Service, fingerprint: Callable[[dict[str, Any]], bytes]) -> 
         return service.share(
             Unsealed(
                 value.key,
-                fingerprint({"client": client, **value.model_dump(mode="json", by_alias=True)}),
+                fingerprint(
+                    {
+                        "client": client,
+                        **value.model_dump(mode="json", by_alias=True, exclude_unset=True),
+                    }
+                ),
                 value.code,
                 value.permission.deadline(),
                 value.permission.support,
                 value.permission.training,
-                value.summary.model_dump(mode="json", by_alias=True),
+                value.summary.model_dump(mode="json", by_alias=True, exclude_unset=True),
                 value.summary.session,
                 value.revoke_key,
                 client,

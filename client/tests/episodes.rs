@@ -10,6 +10,8 @@ fn nd01_two_connections() {
     assert_eq!(first.gateway.missed, 18);
     assert_eq!(first.gateway.loss, Some(0.1));
     assert_eq!(first.alpha.missed, 19);
+    assert_eq!(first.tcp.as_ref().unwrap().loss, None);
+    assert_eq!(first.tcp.as_ref().unwrap().missing["skipped"], 180);
     assert_eq!(first.deviation_ms, Some(78_000));
     assert_eq!(first.simultaneous, Some(0.1));
     assert_eq!(second.gateway.missed, 0);
@@ -124,4 +126,35 @@ fn nd03_only_status_known_at_mark() {
     assert_eq!(window.beta.attempts, 180);
     interval.samples.drain(0..86);
     assert_eq!(WindowStats::from(&*interval).health, [Health::Unknown; 2]);
+}
+
+#[test]
+fn cable_comparison_needs_two_stable_points_and_comparable_load() {
+    let session = replay_e8(0).unwrap();
+    let first = WindowStats::from(&session.intervals[0]);
+    let second = WindowStats::from(&session.intervals[1]);
+    let mut broken = second.clone();
+    broken.beta = first.beta.clone();
+    assert_eq!(diagnose(&broken, Some(&first)).evidence, Evidence::OneSlow);
+    let mut incomplete = first;
+    incomplete.load_failures = 1;
+    assert_ne!(
+        diagnose(&second, Some(&incomplete)).evidence,
+        Evidence::CableStable
+    );
+}
+
+#[test]
+fn latency_at_all_points_suggests_a_light_test_without_naming_a_cause() {
+    let mut session = replay_e8(0).unwrap();
+    let interval = &mut session.intervals[0];
+    for s in &mut interval.samples {
+        s.gateway = Probe::Hit(310);
+        s.alpha = Probe::Hit(430);
+        s.beta = Probe::Hit(420);
+    }
+    let case = diagnose(&WindowStats::from(&*interval), None);
+    assert_eq!(case.cause, None);
+    assert_eq!(case.evidence, Evidence::Load);
+    assert_eq!(case.action, Action::PauseLoad);
 }

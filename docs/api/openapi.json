@@ -498,6 +498,13 @@
             "title": "Load Bytes",
             "type": "integer"
           },
+          "load_failures": {
+            "default": 0,
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Load Failures",
+            "type": "integer"
+          },
           "marks_ms": {
             "items": {
               "maximum": 604800000.0,
@@ -569,6 +576,16 @@
             "minimum": 0.0,
             "title": "Start Ms",
             "type": "integer"
+          },
+          "tcp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Series"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "vpn": {
             "anyOf": [

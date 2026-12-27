@@ -46,6 +46,7 @@ export function Details({ stats }: { stats: Stats[] }) {
               <tbody>
                 {signalNames.map((k) => {
                   const r = s[k];
+                  if (!r) return null;
                   return (
                     <tr key={k}>
                       <th scope="row">{signals[k]}</th>
@@ -111,6 +112,12 @@ export function Details({ stats }: { stats: Stats[] }) {
           </p>
           {s.deviation_ms !== null && (
             <p>Начало отклонения · {elapsed(s.deviation_ms)}</p>
+          )}
+          {Boolean(s.load_failures) && (
+            <p>
+              Пропущено или не завершено нагрузочных запросов ·{" "}
+              {s.load_failures}
+            </p>
           )}
           {s.load_bytes > 0 && (
             <p>

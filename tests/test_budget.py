@@ -1,4 +1,8 @@
-from tests.budget import Progress
+from pathlib import Path
+
+import pytest
+
+from tests.budget import Progress, measure
 
 
 def test_complete_elapsed_hour_is_independent_of_the_local_ring():
@@ -16,3 +20,9 @@ def test_counter_ignores_failed_or_truncated_headers():
     assert meter.successes == 0 and meter.first is None
     meter.accept(b"4 No Content\r\n\r\nHTTP/1.1 204 No Content\r\n\r\n")
     assert meter.successes == 2
+
+
+@pytest.mark.parametrize("ports", [(8711, 8711), (1023, 8712), (18711, 8712), (8711, 65536)])
+def test_bad_ports_fail_before_launch(ports):
+    with pytest.raises(ValueError, match="четыре"):
+        measure(Path("unused"), 30, ports)

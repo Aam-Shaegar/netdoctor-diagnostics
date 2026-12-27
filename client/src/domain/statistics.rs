@@ -69,10 +69,18 @@ pub struct WindowStats {
     pub alpha: Series,
     pub beta: Series,
     pub dns: Series,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tcp: Option<Series>,
+    #[serde(default, skip_serializing_if = "zero")]
+    pub load_failures: u32,
     pub health: [Health; 2],
     pub simultaneous: Option<f64>,
     pub load_bytes: u64,
     pub deviation_ms: Option<u64>,
+}
+
+fn zero(value: &u32) -> bool {
+    *value == 0
 }
 
 impl From<&Interval> for WindowStats {
@@ -116,6 +124,8 @@ impl From<&Interval> for WindowStats {
             alpha: series(samples, |s| s.alpha),
             beta: series(samples, |s| s.beta),
             dns: series(samples, |s| s.dns),
+            tcp: Some(series(samples, |s| s.tcp)),
+            load_failures: samples.iter().filter(|s| s.load_missing.is_some()).count() as u32,
             health: health_at.map_or([Health::Unknown; 2], |s| s.health),
             simultaneous: (comparable > 0).then(|| f64::from(shared) / f64::from(comparable)),
             load_bytes: samples.iter().map(|s| u64::from(s.load_bytes)).sum(),

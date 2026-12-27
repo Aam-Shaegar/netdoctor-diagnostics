@@ -39,6 +39,8 @@ export interface Sample {
   alpha: Probe;
   beta: Probe;
   dns: Probe;
+  tcp: Probe;
+  load_missing?: keyof typeof reasons;
   health: string[];
   load_bytes: number;
 }
@@ -112,6 +114,8 @@ export interface Stats {
   alpha: Series;
   beta: Series;
   dns: Series;
+  tcp?: Series | null;
+  load_failures?: number;
   medium: Medium;
   health: string[];
   change: keyof typeof changes;
@@ -193,6 +197,7 @@ export const signals = {
   alpha: "Узел A",
   beta: "Узел B",
   dns: "Имя DNS",
+  tcp: "TCP к узлу A",
 };
 export const signalNames = Object.keys(signals) as (keyof typeof signals)[];
 export function reading(p: Probe | undefined) {
@@ -220,7 +225,7 @@ export const message: Record<string, string> = {
   vpn: "Маршрут проходит через туннель. Отделить его влияние пока нельзя.",
   insufficient: "Данных для вывода о причине пока недостаточно.",
   no_deviation: "В этом интервале устойчивого ухудшения связи не видно.",
-  load: "Во время нагрузки появились задержки.",
+  load: "Шлюз и оба узла отвечают с задержкой. Причина пока неясна.",
 };
 export const actions: Record<string, string> = {
   connect: "Проверьте подключение устройства к сети.",
@@ -230,6 +235,6 @@ export const actions: Record<string, string> = {
   repeat: "Повторите замер в тех же условиях.",
   check_line: "Попросите поддержку проверить линию в это время.",
   check_name: "Повторите проверку разрешения имени.",
-  pause_load: "Остановите загрузку и повторите замер.",
+  pause_load: "Если идут загрузки, поставьте их на паузу и повторите замер.",
   observe: "Отметьте следующий сбой во время измерения.",
 };

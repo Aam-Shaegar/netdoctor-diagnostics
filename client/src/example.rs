@@ -43,6 +43,8 @@ pub fn replay_e8(utc_ms: u64) -> Result<Session> {
                     Probe::Hit(29 + delay)
                 },
                 dns: Probe::Hit(8 + delay),
+                tcp: Probe::Absent(Missing::Skipped),
+                load_missing: None,
                 health: [Health::Up; 2],
                 load_bytes: 0,
             })?;
