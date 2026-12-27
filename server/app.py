@@ -147,6 +147,10 @@ def create(
         )
         if request.url.path.startswith("/install/") and point:
             result.headers["Content-Security-Policy"] += f"; connect-src 'self' {point}"
+        if request.url.path.startswith("/portal/") and site:
+            result.headers["Content-Security-Policy"] += (
+                f"; connect-src 'self' {site.alpha} {site.beta}"
+            )
         return result
 
     @app.get("/health/live")

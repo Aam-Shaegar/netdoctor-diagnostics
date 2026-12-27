@@ -25,6 +25,7 @@ import { Transfers } from "./Sharing";
 import { Result } from "./Result";
 import "../shared.css";
 import "./style.css";
+import "./companies.css";
 
 type Page = "home" | "history" | "privacy" | "result" | "companies";
 function App() {
@@ -177,7 +178,7 @@ function App() {
       <main ref={focus} tabIndex={-1}>
         <div className="content">
           <header className="top">
-            {status?.fixed ? (
+            {status?.fixed || page === "companies" ? (
               <span>Диагностика сети</span>
             ) : (
               <button

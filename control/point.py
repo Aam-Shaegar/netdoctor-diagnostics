@@ -38,7 +38,12 @@ def create_app() -> FastAPI:
     app = FastAPI(title="NetDoctor Control", version="1.0", docs_url=None, redoc_url=None)
     if origin := os.environ.get("ND_INSTALL_ORIGIN"):
         enforce_https(origin)
-        app.add_middleware(CORSMiddleware, allow_origins=[origin], allow_methods=["HEAD"])
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=[origin],
+            allow_methods=["HEAD"],
+            expose_headers=["X-ND-Alpha", "X-ND-Beta", "X-ND-Until"],
+        )
     lock = Lock()
     loads: list[tuple[float, int]] = []
     data = bytes(262_144)

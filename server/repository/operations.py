@@ -13,6 +13,29 @@ from ..domain import Actor, Case, Policy, StaffChange
 class OperationsQueries:
     conn: psycopg.Connection[tuple[Any, ...]]
 
+    def readiness(self, org: UUID) -> dict[str, Any]:
+        with self.conn.cursor(row_factory=dict_row) as cursor:
+            row = cursor.execute(
+                "SELECT o.slug AS organization,o.require_otp,o.revision AS policy_revision, "
+                "o.report_days,o.grant_seconds,o.integration,o.allowed_clients, "
+                "coalesce(p.revision,0) AS profile_revision, "
+                "coalesce((p.profile->>'support_url')<>'' OR (p.profile->>'phone')<>'',false) AS contact, "
+                "s.agents,s.supervisors,s.engineers, "
+                "EXISTS (SELECT 1 FROM service_events WHERE org=o.id) AS report_received, "
+                "EXISTS (SELECT 1 FROM delivery_health WHERE singleton AND "
+                "checked_at BETWEEN clock_timestamp()-interval '180 seconds' AND clock_timestamp()) AS worker "
+                "FROM organizations o LEFT JOIN LATERAL (SELECT revision,profile FROM company_profiles "
+                "WHERE org=o.id ORDER BY revision DESC LIMIT 1) p ON true "
+                "CROSS JOIN LATERAL (SELECT count(*) FILTER(WHERE role='agent') AS agents, "
+                "count(*) FILTER(WHERE role='supervisor') AS supervisors, "
+                "count(*) FILTER(WHERE role='engineer' AND nodes && o.nodes) AS engineers "
+                "FROM staff WHERE org=o.id AND enabled) s WHERE o.id=%s AND o.enabled",
+                (org,),
+            ).fetchone()
+        if row is None:
+            raise RuntimeError("Не удалось открыть настройки запуска")
+        return row
+
     def profiles(self, org: UUID, limit: int = 5) -> list[dict[str, Any]]:
         with self.conn.cursor(row_factory=dict_row) as cursor:
             return cursor.execute(

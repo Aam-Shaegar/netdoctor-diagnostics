@@ -15,8 +15,20 @@ const context = await browser.newContext({
 const page = await context.newPage();
 const issues = [];
 page.on("pageerror", (error) => issues.push(error.name));
+const probes = [];
 page.on("request", (request) => {
-  if (new URL(request.url()).origin !== origin) issues.push("external");
+  if (new URL(request.url()).origin === origin) return;
+  if (
+    ["http://localhost:8711/v1/ping", "http://127.0.0.1:8712/v1/ping"].includes(
+      request.url(),
+    ) &&
+    request.method() === "HEAD" &&
+    !request.headers().authorization &&
+    !request.headers().cookie &&
+    !request.headers().referer
+  ) {
+    probes.push(request.url());
+  } else issues.push("external");
 });
 page.setDefaultTimeout(7000);
 const btn = (name) => page.getByRole("button", { name, exact: true });
@@ -153,6 +165,44 @@ try {
   await logout();
   step = "Настройки";
   await login("admin");
+  await seen("Проверка запуска");
+  assert.equal(probes.length, 0);
+  await click("Проверить оба узла");
+  await page.getByText(/Обе точки подтверждены/).waitFor();
+  assert.equal(probes.length, 2);
+  assert.equal(new Set(probes).size, 2);
+  const reportDownload = page.waitForEvent("download");
+  await click("Скачать проверку");
+  const receipt = await reportDownload;
+  assert.equal(receipt.suggestedFilename(), "netdoctor-readiness.json");
+  const recorded = JSON.parse(readFileSync(await receipt.path(), "utf8"));
+  assert.equal(recorded.format, "readiness.v1");
+  assert.equal(recorded.kind, "local");
+  assert.equal(recorded.steps.length, 8);
+  assert.ok(recorded.steps.find((s) => s.title === "Первый отчёт").passed);
+  assert.equal(
+    recorded.steps.find((s) => s.title === "Установщики").passed,
+    false,
+  );
+  assert.ok(!JSON.stringify(recorded).includes("127.0.0.1"));
+  assert.ok(!JSON.stringify(recorded).includes(auth.admin.credential));
+  await view(1376, 1340);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const address = page.locator(".launch-address");
+  assert.ok(
+    await address.evaluate((panel) => {
+      const channels = (color) => color.match(/\d+/g).slice(0, 3).map(Number);
+      const bg = channels(getComputedStyle(panel).backgroundColor);
+      return [...panel.querySelectorAll("p, h2, small, a")].every((item) =>
+        channels(getComputedStyle(item).color).every((n, i) => n - bg[i] > 80),
+      );
+    }),
+  );
+  await capture("launch");
+  await view(386, 844);
+  await capture("launch-phone");
+  await view(1376, 900);
+  await click("Настроить — Сайт и контакты");
   await seen("Оформление и контакты");
   const save = async () => {
     await click("Проверить изменения");
@@ -226,8 +276,90 @@ try {
   await save();
   await page.locator(".portal-head").getByText("Северная связь").waitFor();
   await click("Правила и тарифы");
-  await input("report_days").fill("10");
+  const before = page.waitForEvent("download");
+  await click("Скачать шаблон");
+  const template = JSON.parse(
+    readFileSync(await (await before).path(), "utf8"),
+  );
+  assert.equal(template.format, "policy.v1");
+  assert.deepEqual(Object.keys(template).sort(), [
+    "format",
+    "grant_seconds",
+    "line_minor",
+    "minute_minor",
+    "monthly_cap",
+    "report_days",
+    "setup_minor",
+    "visit_minor",
+  ]);
+  const templateFile = (policy) =>
+    input("policy_file").setInputFiles({
+      name: "policy.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(policy)),
+    });
+  const invalidTemplate = () =>
+    page.getByText(/Не удалось прочитать шаблон/).waitFor();
+  const versionList = await input("versions").inputValue();
+  const pilot = await input("pilot").isChecked();
+  const policyWrites = [];
+  page.on("request", (r) => {
+    if (r.method() === "PUT" && r.url().endsWith("/settings"))
+      policyWrites.push(r.postDataJSON());
+  });
+  for (const alterations of [
+    { integration: true },
+    { nodes: [] },
+    { report_days: 0 },
+    { visit_minor: 1.5 },
+    { line_minor: "0" },
+    { format: "policy.v2" },
+    { format: "a".repeat(4097) },
+  ]) {
+    await templateFile({ ...template, report_days: 3, ...alterations });
+    await invalidTemplate();
+    assert.equal(
+      await input("report_days").inputValue(),
+      String(template.report_days),
+    );
+  }
+  await templateFile({
+    ...template,
+    monthly_cap: 10000000,
+    line_minor: 1000000000,
+    setup_minor: 1,
+    report_days: 1,
+  });
+  await seen(
+    "Семь значений загружены в черновик. Сверьте изменения перед сохранением.",
+  );
+  await input("sample_lines").fill("10000005");
+  const estimate = async () =>
+    (await page.locator(".estimate-bill strong").textContent()).replace(
+      /\s/g,
+      "",
+    );
+  assert.equal(await estimate(), "10000000000000001");
+  await input("sample_lines").fill("0");
+  assert.equal(await estimate(), "0");
+  assert.equal(await input("versions").inputValue(), versionList);
+  assert.equal(await input("pilot").isChecked(), pilot);
   await click("Сохранить параметры");
+  await page.getByText(/Сокращение срока хранения/).waitFor();
+  await input("report_days").fill("9");
+  assert.equal(await btn("Применить изменения").count(), 0);
+  await input("versions").fill("0.2.0,0.2.0");
+  await click("Сохранить параметры");
+  await page.getByText(/Укажите до 20 разных версий/).waitFor();
+  await input("versions").fill(versionList);
+  await input("sample_lines").fill("100");
+  await templateFile({ ...template, report_days: 10 });
+  await seen(
+    "Семь значений загружены в черновик. Сверьте изменения перед сохранением.",
+  );
+  assert.equal(policyWrites.length, 0);
+  await click("Сохранить параметры");
+  await page.getByText(/Сокращение срока хранения/).waitFor();
   await click("Применить изменения");
   await seen("Настройки организации сохранены.");
   assert.equal(
@@ -235,7 +367,15 @@ try {
     1,
   );
   assert.equal(await btn("Применить изменения").count(), 0);
+  assert.equal(policyWrites.length, 1);
+  assert.equal(policyWrites[0].report_days, 10);
+  assert.equal(policyWrites[0].line_minor, template.line_minor);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await view(1376, 1350);
   await capture("admin");
+  await view(375, 812);
+  await capture("rules-phone");
+  await view(1376, 900);
   step = "Настройка команды";
   await click("Команда");
   await seen("Пригласить сотрудника");
@@ -307,11 +447,18 @@ try {
     .locator(".staff-row summary")
     .getByText("new-agent", { exact: true })
     .waitFor();
+  await click("Запуск");
+  await seen("Проверка запуска");
+  await seen("Профиль опубликован, указан способ связи с поддержкой.");
+  await page.getByText(/Сохранено. Срок кода/).waitFor();
+  await seen("Код аутентификатора нужен всем сотрудникам.");
   await logout();
   await capture("company-login");
   await page.goto(origin + "/install/");
   await seen("Северная связь");
   await seen("Каждый день с 08:00 до 22:00");
+  await seen("После установки");
+  await btn("Скопировать адрес").waitFor();
   assert.equal(await page.locator("html").getAttribute("data-palette"), "blue");
   await capture("company-install");
   await view(375, 812);

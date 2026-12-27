@@ -9,6 +9,7 @@ import httpx
 import psycopg
 
 from common.site import Site
+from control.lab import points, publish
 from server.app import create
 from tests.api_helpers import Harness, isolated, restricted
 from tests.client import binary
@@ -67,6 +68,10 @@ def main():
 
         with (
             serve_at(cabinet) as port,
+            points((8711, 8712), env={"ND_INSTALL_ORIGIN": f"http://127.0.0.1:{port}"}) as (
+                _,
+                keys,
+            ),
             httpx.Client(base_url=f"http://127.0.0.1:{port}/api/v1/", trust_env=False) as http,
         ):
             seed(http, api)
@@ -87,6 +92,8 @@ def main():
                 },
                 "sample": payload,
             }
+            with httpx.Client(timeout=3, trust_env=False) as checks:
+                publish(checks, keys, ("http://127.0.0.1:8711", "http://127.0.0.1:8712"))
             result = subprocess.run(
                 ["node", "tests/portal.mjs"], input=json.dumps(dataset), text=True, check=False
             )

@@ -24,6 +24,10 @@ class Company:
                 "history": history,
             }
 
+    def readiness(self, token: str) -> dict[str, Any]:
+        with self.core.authorized(token, Role.ADMIN) as (tx, actor):
+            return {**tx.readiness(actor.org), "site": self.site, "checked_at": self.core.now()}
+
     def save(self, token: str, revision: int, profile: dict[str, Any]) -> dict[str, int]:
         with self.core.authorized(token, Role.ADMIN, step=True) as (tx, actor):
             if not tx.save_profile(actor.org, revision, profile):

@@ -17,7 +17,6 @@ import {
   type Proposal,
   type State,
 } from "./types";
-import "./companies.css";
 
 function Details({ data }: { data: Company }) {
   const { site, profile } = data;

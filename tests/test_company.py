@@ -248,3 +248,42 @@ def test_client_migration_changes_only_the_default(database):
                 "SELECT slug,allowed_clients FROM organizations ORDER BY slug"
             ).fetchall() == [("after", ["0.1.0", "0.2.0"]), ("before", ["0.1.0"])]
         assert not migrate(old)
+
+
+@pytest.mark.anyio
+async def test_readiness_only_uses_the_current_organization_and_recent_worker(api):
+    north = await api.login("admin", factor=True)
+    south = await api.login("admin", "south", factor=True)
+    agent = await api.login()
+    assert (await api.http.get("company/readiness", headers=agent)).status_code == 403
+    assert (await api.http.get("company/readiness")).status_code == 401
+    first = (await api.http.get("company/readiness", headers=north)).raise_for_status().json()
+    assert not first["worker"] and not first["profile_revision"] and not first["report_received"]
+    assert first["agents"] == 2 and first["supervisors"] == first["engineers"] == 1
+    assert first["site"] is None
+    (
+        await api.http.put("company", headers=north, json={"profile": DEMO, "revision": 0})
+    ).raise_for_status()
+    payload = await api.report(agent, await api.case(agent))
+    (await api.send(payload)).raise_for_status()
+    with psycopg.connect(api.dsn) as conn:
+        conn.execute(
+            "INSERT INTO delivery_health(checked_at,pending,failed) VALUES (clock_timestamp(),0,0)"
+        )
+    revised = (await api.http.get("company/readiness", headers=north)).raise_for_status().json()
+    other = (await api.http.get("company/readiness", headers=south)).raise_for_status().json()
+    assert revised["worker"] and revised["report_received"] and revised["contact"]
+    assert (
+        revised["profile_revision"] == 1
+        and other["profile_revision"] == 0
+        and not other["report_received"]
+    )
+    assert all(
+        value not in str(revised)
+        for value in (DEMO["name"], payload["revoke_key"], "session_id", "login", "receipt_id")
+    )
+    with psycopg.connect(api.dsn) as conn:
+        conn.execute(
+            "UPDATE delivery_health SET checked_at=clock_timestamp()-interval '181 seconds'"
+        )
+    assert not (await api.http.get("company/readiness", headers=north)).json()["worker"]

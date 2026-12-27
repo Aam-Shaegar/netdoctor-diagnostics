@@ -18,6 +18,7 @@ import {
   type Site,
 } from "../company";
 import { time, useResource, useTask, type API } from "./api";
+import { saveJSON } from "./export";
 import { Note, Problem, Wait } from "./common";
 
 type Version = { profile: Profile; revision: number; changed_at: string };
@@ -69,17 +70,6 @@ async function readProfile(file: File): Promise<Profile> {
   )
     throw invalid;
   return profile;
-}
-
-function exportProfile(value: Profile) {
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }),
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "company-profile.json";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 async function readLogo(file: File) {
@@ -288,7 +278,7 @@ function Editor({
               className="icon-action"
               type="button"
               disabled={!draft.name || task.busy}
-              onClick={() => exportProfile(draft)}
+              onClick={() => saveJSON("company-profile.json", draft)}
             >
               <Download />
               Экспорт

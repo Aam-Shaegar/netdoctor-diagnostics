@@ -11,6 +11,8 @@ import { Quality } from "./Quality";
 import "../shared.css";
 import { CompanyProvider, useCompany, Wordmark } from "../company";
 import "./style.css";
+import "./launch.css";
+import "./rules.css";
 
 function Brand() {
   const { current } = useCompany();

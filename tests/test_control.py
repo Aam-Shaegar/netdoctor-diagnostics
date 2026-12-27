@@ -64,3 +64,19 @@ async def test_partial_load_shares_budget_with_previous_clients(monkeypatch):
         assert blocked.status_code == 429
         assert blocked.headers["retry-after"] == "60"
         assert (await client.head("/v1/ping")).status_code == 204
+
+
+@pytest.mark.anyio
+async def test_status_headers_only_exposed_to_the_configured_origin(monkeypatch):
+    site = "https://care.example.org"
+    monkeypatch.setenv("ND_INSTALL_ORIGIN", site)
+    transport = httpx.ASGITransport(app=create_app())
+    async with httpx.AsyncClient(transport=transport, base_url="https://a.example.org") as client:
+        for host in (site, "https://other.example.org"):
+            reply = await client.head("/v1/ping", headers={"Origin": host})
+            assert reply.status_code == 204
+            assert (reply.headers.get("access-control-allow-origin") == host) == (host == site)
+            if host == site:
+                for name in ("X-ND-Alpha", "X-ND-Beta", "X-ND-Until"):
+                    assert name in reply.headers["access-control-expose-headers"]
+                assert "access-control-allow-credentials" not in reply.headers

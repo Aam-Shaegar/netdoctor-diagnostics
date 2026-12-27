@@ -1,0 +1,96 @@
+.tariff small {
+  font-size: 13px;
+}
+.tariff .grid-form input[aria-invalid="true"],
+.estimate input[aria-invalid="true"] {
+  border-color: #b45529;
+}
+.policy-side {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.policy-side .panel {
+  min-width: 0;
+  margin: 0;
+}
+.policy-side h2,
+.policy-review dd {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.policy-side h2 svg {
+  color: var(--teal);
+}
+.estimate label {
+  display: grid;
+  gap: 7px;
+  font-weight: 550;
+  margin-top: 17px;
+}
+.estimate-bill {
+  background: var(--dark);
+  color: white;
+  border-radius: 14px;
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 13px;
+  align-items: center;
+  padding: 20px;
+  margin: 18px 0;
+  overflow-wrap: anywhere;
+}
+.estimate-bill b {
+  text-align: right;
+}
+.estimate-bill span:nth-last-child(2) {
+  grid-column: 1/-1;
+  padding-top: 15px;
+  border-top: 1px solid #ffffff3d;
+}
+.estimate-bill strong {
+  grid-column: 1/-1;
+  font-size: clamp(20px, 2.1vw, 28px);
+  color: var(--shine, #9beaca);
+}
+.policy-side .buttons,
+.policy-review dl {
+  margin-top: 16px;
+}
+.policy-side .buttons button {
+  flex-grow: 1;
+}
+.policy-side [role="status"] {
+  color: var(--teal);
+}
+.policy-review {
+  border-top: 1px solid var(--line);
+  padding: 18px 0;
+}
+.policy-review dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 9px 0;
+}
+.policy-review dd {
+  margin: 0;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.policy-review dd b {
+  color: var(--teal);
+}
+@media (max-width: 530px) {
+  .estimate-bill {
+    padding: 16px;
+    font-size: 14px;
+  }
+  .estimate-bill strong {
+    font-size: 19px;
+  }
+}

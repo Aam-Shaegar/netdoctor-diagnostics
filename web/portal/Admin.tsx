@@ -1,8 +1,16 @@
 import { useState } from "react";
-import { ChevronDown, Building2, SlidersHorizontal, Users } from "lucide-react";
+import { Launch, type Section } from "./Launch";
+import {
+  ListChecks,
+  ChevronDown,
+  Building2,
+  SlidersHorizontal,
+  Users,
+} from "lucide-react";
 import { Reconfirm } from "./Enrollment";
 import { NodeList, TeamAccess } from "./Team";
 import { Company } from "./Company";
+import { useCompany } from "../company";
 import {
   useResource,
   useTask,
@@ -15,20 +23,8 @@ import {
 } from "./api";
 import { Heading, Note, Problem, Reload, Wait } from "./common";
 
-interface Policy {
-  revision: number;
-  grant_seconds: number;
-  report_days: number;
-  monthly_cap: number;
-  line_minor: number;
-  setup_minor: number;
-  minute_minor: number;
-  visit_minor: number;
-  pilot: boolean;
-  integration: boolean;
-  nodes: NodeId[];
-  allowed_clients: string[];
-}
+import { Settings } from "./Rules";
+import type { Policy } from "./policy";
 interface Employee {
   login: string;
   id: string;
@@ -50,141 +46,6 @@ interface Queue {
   latest: string | null;
   failures: { id: string; kind: string; failure: string; attempts: number }[];
 }
-const numeric = [
-  ["grant_seconds", "Код действует, с", 30, 600],
-  ["report_days", "Хранение отчёта, дней", 1, 14],
-  ["monthly_cap", "Лимит линий за месяц", 0, 10000000],
-  ["line_minor", "Тариф за линию", 0, 1000000000],
-  ["setup_minor", "Подключение", 0, 1000000000],
-  ["minute_minor", "Минута оператора", 0, 1000000000],
-  ["visit_minor", "Стоимость выезда", 0, 1000000000],
-] as const;
-function Settings({
-  api,
-  data,
-  reload,
-}: {
-  api: API;
-  data: Config;
-  reload: (msg: string) => Promise<void>;
-}) {
-  const task = useTask();
-  const value = data.policy;
-  const [confirm, setConfirm] = useState(false);
-  return (
-    <form
-      className="panel"
-      onChange={() => setConfirm(false)}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!confirm) {
-          setConfirm(true);
-          return;
-        }
-        const form = new FormData(event.currentTarget);
-        const amounts = Object.fromEntries(
-          numeric.map(([k]) => [k, Number(form.get(k))]),
-        );
-        const policy = {
-          ...amounts,
-          revision: value.revision,
-          nodes: form.getAll("nodes"),
-          integration: form.has("integration"),
-          pilot: form.has("pilot"),
-          allowed_clients: String(form.get("versions"))
-            .split(/[,\s]+/)
-            .filter(Boolean),
-        };
-        void task.run(async () => {
-          await api.put("settings", policy);
-          await reload("Настройки организации сохранены.");
-        });
-      }}
-    >
-      <h2>Параметры организации</h2>
-      <p>
-        Все ставки указаны в минимальных денежных единицах договора. Тарифы и
-        лимит фиксируются при первом обслуживании в месяце.
-      </p>
-      <div className="grid-form">
-        {numeric.map(([key, label, min, max]) => (
-          <label key={key}>
-            {label}
-            <input
-              type="number"
-              required
-              name={key}
-              min={min}
-              max={max}
-              defaultValue={value[key]}
-            />
-          </label>
-        ))}
-        <label>
-          Версии клиента через запятую
-          <input
-            required
-            name="versions"
-            defaultValue={value.allowed_clients.join(", ")}
-            maxLength={240}
-          />
-        </label>
-        <NodeList selected={value.nodes} />
-        <small className="wide">
-          Список ограничивает видимость узлов инженерам. Сетевые адреса задаёт
-          владелец сайта в конфигурации сервера.
-        </small>
-        <label className="check wide">
-          <input name="pilot" type="checkbox" defaultChecked={value.pilot} />{" "}
-          Закреплять вариант пилота за линией
-        </label>
-        <label className="check wide">
-          <input
-            name="integration"
-            type="checkbox"
-            disabled={!data.configured}
-            defaultChecked={value.integration && data.configured}
-          />{" "}
-          Обмениваться событиями с системой заявок
-        </label>
-        {!data.configured && (
-          <small className="wide">
-            Сначала владелец сервера должен подключить разрешённый адрес системы
-            заявок.
-          </small>
-        )}
-        <div className="wide">
-          <Problem text={task.error} />
-          {confirm && (
-            <p className="notice" role="alert">
-              Сокращение срока хранения затронет и ранее принятые сводки.
-              Проверьте перечень разрешённых версий.
-            </p>
-          )}
-          <div className="buttons">
-            <button disabled={task.busy} className="primary">
-              {task.busy
-                ? "Сохраняем…"
-                : confirm
-                  ? "Применить изменения"
-                  : "Сохранить параметры"}
-            </button>
-            {confirm && (
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => setConfirm(false)}
-              >
-                Вернуться
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    </form>
-  );
-}
-
 function StaffRow({
   record,
   people,
@@ -317,9 +178,8 @@ function Integration({ api }: { api: API }) {
 
 export function Admin({ api, session }: PageProps) {
   const task = useResource<Config>(api, "settings");
-  const [section, setSection] = useState<"company" | "people" | "settings">(
-    "company",
-  );
+  const company = useCompany();
+  const [section, setSection] = useState<Section>("launch");
   const [notice, setNotice] = useState("");
   const [refresh, setRefresh] = useState(0);
   const data = task.data;
@@ -340,6 +200,7 @@ export function Admin({ api, session }: PageProps) {
             task={{
               busy: task.busy,
               load: () => {
+                company.refresh();
                 setRefresh((n) => n + 1);
                 void task.load();
               },
@@ -351,6 +212,7 @@ export function Admin({ api, session }: PageProps) {
       <div className="company-nav" role="group" aria-label="Раздел настроек">
         {(
           [
+            ["launch", "Запуск", ListChecks],
             ["company", "Профиль", Building2],
             ["people", "Команда", Users],
             ["settings", "Правила и тарифы", SlidersHorizontal],
@@ -372,21 +234,24 @@ export function Admin({ api, session }: PageProps) {
       </div>
       <Reconfirm api={api} initial={session.stepped_until} />
       {notice && <Note>{notice}</Note>}
+      {section === "launch" && (
+        <Launch key={refresh} api={api} go={setSection} />
+      )}
       <div hidden={section !== "company"}>
         <Company api={api} />
       </div>
       {data ? (
         <>
           <div hidden={section !== "settings"}>
-            <div className="admin-grid">
-              <Settings
-                key={data.policy.revision}
-                api={api}
-                data={data}
-                reload={reload}
-              />
+            <Settings
+              key={data.policy.revision}
+              api={api}
+              value={data.policy}
+              configured={data.configured}
+              reload={reload}
+            >
               <Integration key={"sync-" + data.policy.revision} api={api} />
-            </div>
+            </Settings>
           </div>
           <div hidden={section !== "people"}>
             <div className="admin-grid team-grid">

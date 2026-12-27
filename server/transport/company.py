@@ -67,6 +67,25 @@ class Profile(Body):
         return value
 
 
+class Readiness(Body):
+    organization: Name
+    site: Site | None
+    checked_at: datetime
+    require_otp: bool
+    policy_revision: int
+    profile_revision: int
+    report_days: int
+    grant_seconds: int
+    integration: bool
+    allowed_clients: list[str]
+    contact: bool
+    agents: int
+    supervisors: int
+    engineers: int
+    report_received: bool
+    worker: bool
+
+
 class ProfileChange(Body):
     revision: int = Field(strict=True, ge=0, le=2_000_000_000)
     profile: Profile
@@ -103,6 +122,10 @@ def routes(company: Company) -> APIRouter:
     @router.post("/api/v1/company/preview", response_model=Profile)
     def preview(value: Profile, token: Token) -> dict[str, Any]:
         return company.preview(token, value.model_dump())
+
+    @router.get("/api/v1/company/readiness", response_model=Readiness)
+    def readiness(token: Token) -> dict[str, Any]:
+        return company.readiness(token)
 
     @router.put("/api/v1/company", response_model=RevisionResult)
     def publish(value: ProfileChange, token: Token) -> dict[str, int]:

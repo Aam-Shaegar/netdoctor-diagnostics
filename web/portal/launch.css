@@ -1,0 +1,199 @@
+.launch-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.52fr) minmax(320px, 1fr);
+  align-items: start;
+  gap: 22px;
+}
+.launch-side {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.launch-layout .panel {
+  padding: 24px 27px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.launch-head,
+.launch-side h2,
+.launch-address a,
+.launch-probe,
+.launch-steps li {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.launch-head {
+  justify-content: space-between;
+}
+.launch-head h2 {
+  font-size: 21px;
+}
+.launch-head p {
+  margin-top: 5px;
+  font-size: 13px;
+}
+.launch-head > b {
+  color: var(--teal);
+  background: var(--wash);
+  padding: 8px 13px;
+  border-radius: 20px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.launch-steps progress {
+  display: block;
+  width: 100%;
+  height: 7px;
+  accent-color: var(--teal);
+  border-radius: 8px;
+  border: 0;
+  background: #e3ebeb;
+  margin: 19px 0 7px;
+  overflow: hidden;
+}
+.launch-steps progress::-webkit-progress-bar {
+  background: #e3ebeb;
+}
+.launch-steps progress::-webkit-progress-value {
+  background: var(--teal);
+  border-radius: 8px;
+}
+.launch-steps ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.launch-steps li {
+  padding: 16px 0;
+  align-items: flex-start;
+  gap: 14px;
+}
+.launch-steps li + li {
+  border-top: 1px solid var(--line);
+}
+.launch-steps li:last-child {
+  padding-bottom: 0;
+}
+.launch-steps h3 {
+  line-height: 1.41;
+}
+.launch-steps small,
+.launch-probe small {
+  margin-top: 4px;
+}
+.launch-steps li > svg.lucide {
+  width: 22px;
+  height: 22px;
+  color: #996016;
+  stroke-width: 2.1;
+}
+.launch-steps li > svg.lucide.ok,
+.launch-side .ok,
+.launch-controls h2 svg,
+.launch-probe svg,
+.launch-report h2 svg {
+  color: var(--teal);
+}
+.launch-go {
+  margin-left: auto;
+  align-self: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  color: var(--teal);
+}
+.launch-go:hover {
+  background: var(--wash);
+}
+.launch-side .panel {
+  margin: 0;
+}
+.launch-layout .launch-address.panel {
+  background: var(--dark);
+  color: white;
+  border-color: transparent;
+}
+.launch-address h2 svg {
+  color: var(--shine, #9beaca);
+}
+.launch-address h2,
+.launch-address.panel p {
+  color: white;
+}
+.launch-address small {
+  margin-top: 12px;
+  color: #e3eeec;
+}
+.launch-address a {
+  display: inline-flex;
+  color: var(--shine, #9beaca);
+  font-size: 14px;
+  margin-top: 17px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.launch-address a:hover {
+  text-decoration: underline;
+}
+.launch-probe {
+  align-items: flex-start;
+  margin: 17px 0;
+  background: #f6f9f9;
+  border-radius: 12px;
+  padding: 13px 15px;
+}
+.launch-probe svg {
+  margin-top: 1px;
+}
+.launch-controls button,
+.launch-report button {
+  margin-top: 16px;
+  width: 100%;
+}
+.launch-controls [role="status"] {
+  margin-top: 9px;
+}
+@media (max-width: 900px) {
+  .launch-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .launch-side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .launch-controls {
+    grid-row: span 2;
+  }
+}
+@media (max-width: 670px) {
+  .company-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 13px;
+  }
+  .company-nav button {
+    min-height: 40px;
+  }
+  .launch-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .launch-layout .panel {
+    padding: 18px 17px;
+  }
+  .launch-head h2 {
+    font-size: 18px;
+  }
+  .launch-steps li {
+    gap: 9px;
+  }
+  .launch-steps small {
+    font-size: 13px;
+  }
+  .launch-head > b {
+    font-size: 13px;
+    padding: 6px 9px;
+  }
+}
