@@ -26,11 +26,11 @@ jobs:
       - run: python3 -m pip install -r requirements-dev.txt
       - run: python3 tools/style.py
       - run: python3 -m tools.documentation
-      - run: python3 -m tests.compose_check
       - run: ruff format --check . && ruff check .
       - run: npm ci && npm run check
       - run: npm run test:desktop
       - run: python3 -m pip install -r server/requirements.txt
+      - run: python3 -m tests.compose_check
       - run: python3 -m pytest -q tests/test_control.py
       - run: python3 -m control.lab --fault-test
       - run: python3 -m tests.measurements
@@ -39,9 +39,11 @@ jobs:
       - run: python3 -m tools.openapi --history
       - run: python3 -m tests.local_lab
       - run: python3 -m tests.postgres
+      - run: python3 -m tests.managed
       - run: python3 -m tests.recovery
       - run: python3 -m tests.performance
       - run: python3 -m tests.compose_cycle
+      - run: python3 -m tests.fleet
       - run: cargo build --locked --bin nd-model --example evaluate
       - run: python3 -m tests.model_release
       - run: python3 -m ml.train --dest "$RUNNER_TEMP/model"
@@ -50,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6

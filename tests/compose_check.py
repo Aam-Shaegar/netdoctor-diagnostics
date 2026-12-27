@@ -2,6 +2,11 @@ import json
 import os
 import subprocess
 import tempfile
+from pathlib import Path
+
+from deploy.company.layout import create
+from deploy.company.plan import NODES
+from tests.deployment_fixture import catalog, fixture
 
 
 def render(root, *layouts):
@@ -37,8 +42,56 @@ def grants(services, name):
     return {entry["source"] for entry in services[name]["secrets"]}
 
 
+def configuration(home, *flags):
+    output = subprocess.check_output(
+        ["docker", "compose", *flags, "config", "--format", "json"],
+        cwd=home,
+        env={k: v for k, v in os.environ.items() if not k.startswith(("COMPOSE_", "ND_"))},
+    )
+    return json.loads(output)
+
+
+def prepared(directory):
+    source, materials, base = fixture(directory)
+    installers, trust = catalog(directory)
+    create(source, materials, base, catalog=installers, trust=trust)
+    for node in NODES:
+        home = base / node
+        result = configuration(home)
+        assert result["name"] == "netdoctor-staging-" + node
+        for secret in result["secrets"].values():
+            assert Path(secret["file"]).resolve().parent == (home / "secrets").resolve()
+        for service in result["services"].values():
+            assert service["read_only"]
+            assert service["user"] == "10001:10001"
+            assert "@sha256:" in service["image"]
+        if node == "cabinet":
+            assert "company-site" in grants(result["services"], "cabinet")
+            installed = configuration(
+                home,
+                "-f",
+                "compose.yaml",
+                "-f",
+                "compose.override.yaml",
+                "-f",
+                "compose.publish.yaml",
+            )
+            assert (
+                installed["services"]["cabinet"]["environment"]["ND_PUBLICATION_KEY"]
+                == trust.read_text()
+            )
+        elif node in {"east", "west"}:
+            assert set(result["secrets"]) == {"witness"}
+        else:
+            assert (
+                result["services"]["edge"]["environment"]["ND_OBSERVERS"]
+                == "2001:db8::1 2001:db8::2"
+            )
+
+
 def main():
     with tempfile.TemporaryDirectory() as root:
+        prepared(Path(root) / "generated")
         lab = render(root, "lab")
         assert not lab["postgres"].get("ports")
         local_site = json.loads(lab["cabinet"]["environment"]["ND_LAB_SITE"])

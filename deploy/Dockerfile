@@ -31,6 +31,12 @@ COPY --from=browser /work/dist/install ./dist/install
 USER 10001:10001
 CMD ["python","-m","uvicorn","server.app:factory","--factory","--host","0.0.0.0","--port","8710","--no-proxy-headers","--no-access-log","--limit-concurrency","128"]
 
+FROM application AS operator
+COPY deploy/__init__.py deploy/roles.sql deploy/compose.*.yaml deploy/*.Caddyfile ./deploy/
+COPY deploy/company/*.py ./deploy/company/
+ENTRYPOINT ["python","-m","deploy.company"]
+CMD ["--help"]
+
 FROM application AS provision
 COPY deploy/__init__.py deploy/provision.py deploy/roles.sql ./deploy/
 CMD ["python","-m","deploy.provision"]

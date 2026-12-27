@@ -18,6 +18,9 @@
 !deploy/__init__.py
 !deploy/roles.sql
 !deploy/provision.py
+!deploy/company/*.py
+!deploy/compose.*.yaml
+!deploy/*.Caddyfile
 !deploy/observer.py
 **/__pycache__/
 **/.DS_Store

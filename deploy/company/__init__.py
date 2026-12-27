@@ -1,0 +1,2 @@
+class SetupError(ValueError):
+    pass

@@ -41,33 +41,35 @@ def configured_dsn() -> str:
 
 
 def migrate(dsn: str, through: str | None = None) -> list[str]:
+    with psycopg.connect(dsn, connect_timeout=5) as conn:
+        return apply_schema(conn, through)
+
+
+def apply_schema(conn: psycopg.Connection, through: str | None = None) -> list[str]:
     applied = []
     root = Path(__file__).with_name("migrations")
-    with psycopg.connect(dsn, connect_timeout=5) as conn:
-        conn.execute("SELECT pg_advisory_xact_lock(820714)")
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS schema_versions (name text PRIMARY KEY, digest text NOT NULL,"
-            " applied_at timestamptz NOT NULL DEFAULT now())"
-        )
-        known: dict[str, str] = dict(conn.execute("SELECT name,digest FROM schema_versions"))
-        files = sorted(root.glob("*.sql"))
-        if through is not None:
-            names = [path.name for path in files]
-            files = files[: names.index(through) + 1]
-        if set(known) - {file.name for file in files}:
-            raise RuntimeError("В базе более новая версия схемы")
-        for file in files:
-            content = file.read_bytes()
-            digest = hashlib.sha256(content).hexdigest()
-            if file.name in known:
-                if known[file.name] != digest:
-                    raise RuntimeError(f"Изменилась применённая миграция {file.name}")
-                continue
-            conn.execute(content.decode())
-            conn.execute(
-                "INSERT INTO schema_versions(name,digest) VALUES(%s,%s)", (file.name, digest)
-            )
-            applied.append(file.name)
+    conn.execute("SELECT pg_advisory_xact_lock(820714)")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS schema_versions (name text PRIMARY KEY, digest text NOT NULL,"
+        " applied_at timestamptz NOT NULL DEFAULT now())"
+    )
+    known: dict[str, str] = dict(conn.execute("SELECT name,digest FROM schema_versions"))
+    files = sorted(root.glob("*.sql"))
+    if through is not None:
+        names = [path.name for path in files]
+        files = files[: names.index(through) + 1]
+    if set(known) - {file.name for file in files}:
+        raise RuntimeError("В базе более новая версия схемы")
+    for file in files:
+        content = file.read_bytes()
+        digest = hashlib.sha256(content).hexdigest()
+        if file.name in known:
+            if known[file.name] != digest:
+                raise RuntimeError(f"Изменилась применённая миграция {file.name}")
+            continue
+        conn.execute(content.decode())
+        conn.execute("INSERT INTO schema_versions(name,digest) VALUES(%s,%s)", (file.name, digest))
+        applied.append(file.name)
     return applied
 
 

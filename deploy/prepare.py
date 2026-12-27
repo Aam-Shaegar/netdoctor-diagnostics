@@ -1,4 +1,5 @@
 import argparse
+import ipaddress
 import json
 import os
 import secrets
@@ -10,11 +11,34 @@ from psycopg.conninfo import make_conninfo
 from common.files import private
 
 
-def prepare(root: Path) -> None:
+def network_layout(address: str) -> dict[str, dict[str, dict[str, object]]]:
+    pool = ipaddress.IPv4Network(address)
+    if pool.prefixlen != 24 or not any(
+        pool.subnet_of(ipaddress.IPv4Network((first, bits)))
+        for first, bits in (
+            (10 << 24, 8),
+            ((172 << 24) | (16 << 16), 12),
+            ((192 << 24) | (168 << 16), 16),
+        )
+    ):
+        raise ValueError("Укажите отдельную частную подсеть IPv4 с маской /24")
+    blocks = pool.subnets(new_prefix=28)
+    return {
+        "networks": {
+            name: {"ipam": {"config": [{"subnet": str(next(blocks))}]}}
+            for name in ("cabin-port", "alpha-port", "beta-port", "database", "probes")
+        }
+    }
+
+
+def prepare(root: Path, subnet: str | None = None) -> None:
+    overlay = network_layout(subnet) if subnet else None
     root = root.resolve()
     if any(letter in str(root) for letter in "'\n\r"):
         raise ValueError("В имени каталога не должно быть перевода строки или апострофа")
     root.mkdir(mode=0o700, parents=True, exist_ok=False)
+    if overlay:
+        private(root / "networks.json", json.dumps(overlay).encode())
     for name in ("keys", "private"):
         (root / name).mkdir(mode=0o700)
     keys = root / "keys"
@@ -44,5 +68,9 @@ def prepare(root: Path) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, required=True)
-    prepare(parser.parse_args().root)
+    parser.add_argument(
+        "--subnet", help="Свободная частная подсеть IPv4 /24 для пяти отдельных сетей"
+    )
+    args = parser.parse_args()
+    prepare(args.root, args.subnet)
     print("Закрытые файлы созданы. Не добавляйте их в Git.")

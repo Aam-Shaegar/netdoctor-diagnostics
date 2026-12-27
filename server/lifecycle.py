@@ -63,47 +63,50 @@ def locked(dsn: str, slug: str) -> Iterator[tuple[Connection, UUID, bool]]:
 
 
 def bootstrap(dsn: str, vault: Vault, slug: str, login: str, destination: Path) -> None:
+    with psycopg.connect(dsn, connect_timeout=5) as conn:
+        invite_owner(conn, vault, slug, login, destination)
+
+
+def invite_owner(
+    conn: psycopg.Connection, vault: Vault, slug: str, login: str, destination: Path
+) -> None:
     if not all(re.fullmatch(r"[a-z0-9_-]{2,40}", value) for value in (slug, login)):
         raise ValueError("Нужны код компании и логин первого администратора")
-    with psycopg.connect(dsn, connect_timeout=5) as conn:
-        conn.execute("SET LOCAL lock_timeout='5s'")
-        conn.execute(
-            "INSERT INTO organizations(id,slug,require_otp) VALUES(%s,%s,true) ON CONFLICT(slug) DO NOTHING",
-            (uuid4(), slug),
-        )
-        row = conn.execute(
-            "SELECT id FROM organizations WHERE slug=%s AND enabled FOR UPDATE", (slug,)
-        ).fetchone()
-        if (
-            not row
-            or conn.execute("SELECT 1 FROM staff WHERE org=%s LIMIT 1", (row[0],)).fetchone()
-        ):
-            raise ValueError("Первый вход возможен лишь для активной организации без сотрудников")
-        org = row[0]
-        code = secrets.token_urlsafe(32)
-        invite = uuid4()
-        conn.execute("DELETE FROM invitations WHERE org=%s", (org,))
-        created = conn.execute(
-            "INSERT INTO invitations(org,id,login,role,nodes,digest,issued_at,expires_at) "
-            "VALUES(%s,%s,%s,'admin',ARRAY['alpha','beta'],%s,now(),now()+interval '24 hours') "
-            "RETURNING expires_at",
-            (org, invite, login, vault.digest("invitation", code)),
-        ).fetchone()
-        if not created:
-            raise RuntimeError("Приглашение не выпущено")
-        Queries(conn).audit(org, None, "organization.bootstrap", invite)
-        private(
-            destination,
-            json.dumps(
-                {
-                    "organization": slug,
-                    "login": login,
-                    "code": code,
-                    "expires": created[0].isoformat(),
-                },
-                indent=2,
-            ).encode(),
-        )
+    conn.execute("SET LOCAL lock_timeout='5s'")
+    conn.execute(
+        "INSERT INTO organizations(id,slug,require_otp) VALUES(%s,%s,true) ON CONFLICT(slug) DO NOTHING",
+        (uuid4(), slug),
+    )
+    row = conn.execute(
+        "SELECT id FROM organizations WHERE slug=%s AND enabled FOR UPDATE", (slug,)
+    ).fetchone()
+    if not row or conn.execute("SELECT 1 FROM staff WHERE org=%s LIMIT 1", (row[0],)).fetchone():
+        raise ValueError("Первый вход возможен лишь для активной организации без сотрудников")
+    org = row[0]
+    code = secrets.token_urlsafe(32)
+    invite = uuid4()
+    conn.execute("DELETE FROM invitations WHERE org=%s", (org,))
+    created = conn.execute(
+        "INSERT INTO invitations(org,id,login,role,nodes,digest,issued_at,expires_at) "
+        "VALUES(%s,%s,%s,'admin',ARRAY['alpha','beta'],%s,now(),now()+interval '24 hours') "
+        "RETURNING expires_at",
+        (org, invite, login, vault.digest("invitation", code)),
+    ).fetchone()
+    if not created:
+        raise RuntimeError("Приглашение не выпущено")
+    Queries(conn).audit(org, None, "organization.bootstrap", invite)
+    private(
+        destination,
+        json.dumps(
+            {
+                "organization": slug,
+                "login": login,
+                "code": code,
+                "expires": created[0].isoformat(),
+            },
+            indent=2,
+        ).encode(),
+    )
 
 
 def provision(

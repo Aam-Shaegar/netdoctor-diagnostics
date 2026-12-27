@@ -1,3 +1,4 @@
+import ipaddress
 import json
 import secrets
 import subprocess
@@ -16,7 +17,8 @@ def main():
     name = "netdoctor-" + secrets.token_hex(8)
     with tempfile.TemporaryDirectory() as work:
         root = Path(work) / "private-lab"
-        prepare(root)
+        pool = ipaddress.IPv4Network(((10 << 24) | (secrets.randbits(16) << 8), 24))
+        prepare(root, str(pool))
         file = root / "compose.env"
         command = [
             "docker",
@@ -25,6 +27,8 @@ def main():
             name,
             "-f",
             "deploy/compose.lab.yaml",
+            "-f",
+            root / "networks.json",
             "--env-file",
             file,
         ]

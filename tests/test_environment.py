@@ -7,7 +7,7 @@ from common.environment import managed
 from common.files import private
 from control.point import create_app
 from control.watch import origin
-from deploy.prepare import prepare
+from deploy.prepare import network_layout, prepare
 from server.app import factory
 from server.database import configured_dsn
 from server.partner import Endpoint
@@ -67,3 +67,22 @@ def test_staging_point_requires_independent_witnesses(tmp_path, monkeypatch):
     key.write_text(json.dumps({**one, "second": secrets.token_urlsafe(32)}))
     monkeypatch.setenv("ND_INSTALL_ORIGIN", "https://app.example.org")
     assert create_app().title == "NetDoctor Control"
+
+
+def test_private_laboratory_networks_do_not_share_an_address_pool(tmp_path):
+    import ipaddress
+
+    private_subnet = str(ipaddress.IPv4Network((10 << 24, 24)))
+    layout = network_layout(private_subnet)
+    segments = [
+        ipaddress.IPv4Network(value["ipam"]["config"][0]["subnet"])
+        for value in layout["networks"].values()
+    ]
+    assert len(segments) == 5
+    assert all(
+        not one.overlaps(other) for i, one in enumerate(segments) for other in segments[i + 1 :]
+    )
+    for pool in ["127.0.0.1/32", "0.0.0.0/0", "::/0", str(ipaddress.IPv4Network((34 << 24, 24)))]:
+        with pytest.raises(ValueError):
+            prepare(tmp_path / "lab", pool)
+        assert not (tmp_path / "lab").exists()
