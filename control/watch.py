@@ -5,6 +5,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from common.files import secret
+
 
 def origin(value: str) -> str:
     url = urlsplit(value)
@@ -62,7 +64,7 @@ def main() -> None:
     with httpx.Client(timeout=2, trust_env=False, follow_redirects=False) as http:
         while True:
             count = poll(
-                http, (args.alpha, args.beta), args.site, args.key_file.read_text().strip()
+                http, (args.alpha, args.beta), args.site, secret(args.key_file).decode("ascii")
             )
             if args.once:
                 raise SystemExit(0 if count else 1)

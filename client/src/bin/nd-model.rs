@@ -1,8 +1,8 @@
 use netdoctor::adapters::DeviceClock;
 use netdoctor::adapters::registry::{Control, Registry};
-use netdoctor::ports::DecisionStore;
+use netdoctor::ports::{DecisionStore, EpisodeStore};
 use netdoctor::repository::LocalDb;
-use netdoctor::service::Clock;
+use netdoctor::service::{Clock, monitoring};
 use std::path::Path;
 
 fn main() -> Result<(), String> {
@@ -12,15 +12,18 @@ fn main() -> Result<(), String> {
     };
     let now = DeviceClock::default().utc_ms();
     let root = Path::new(folder);
-    if action == "audit" && extra.len() <= 1 {
+    if matches!(action.as_str(), "stats" | "audit") && extra.len() <= 1 {
         let db = LocalDb::inspect(&root.join("history.sqlite")).map_err(|e| e.to_string())?;
         let decisions = db
             .decisions(now, extra.first().map(String::as_str))
             .map_err(|e| e.to_string())?;
-        println!(
-            "{}",
-            serde_json::to_string(&decisions).map_err(|_| "Невозможно прочитать журнал")?
-        );
+        let report = if action == "stats" {
+            let history = db.list(now).map_err(|e| e.to_string())?;
+            serde_json::to_string(&monitoring(now, &history, &decisions))
+        } else {
+            serde_json::to_string(&decisions)
+        };
+        println!("{}", report.map_err(|_| "Невозможно прочитать журнал")?);
         return Ok(());
     }
     let public = if matches!(action.as_str(), "install" | "rollback" | "status") {

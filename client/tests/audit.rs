@@ -94,3 +94,57 @@ fn upgrading_profile_two_does_not_extend_old_records() {
     assert!(db.find(sample.id, 100).is_err());
     assert!(db.decisions(99, None).unwrap().is_empty());
 }
+
+#[test]
+fn aggregate_is_local_counts_each_real_episode_once_and_distinguishes_timeouts() {
+    use netdoctor::service::monitoring;
+    let now = 25 * HOUR;
+    let mut previous = replay_e8(now - 12 * HOUR).unwrap();
+    previous.synthetic = false;
+    for sample in &mut previous.intervals[0].samples {
+        sample.gateway = Probe::Timeout;
+    }
+    let mut current = replay_e8(now - HOUR).unwrap();
+    current.synthetic = false;
+    current.intervals[0].link.radio_dbm = Err(Missing::Denied);
+    for sample in &mut current.intervals[0].samples {
+        sample.gateway = Probe::Absent(Missing::Denied);
+    }
+    let synthetic = replay_e8(now - HOUR).unwrap();
+    let mut expired = current.clone();
+    expired.id = Uuid::new_v4();
+    expired.utc_ms = now - 24 * HOUR;
+    let record = |session: &Session, prediction| RecordedDecision {
+        evaluated_ms: now,
+        result: Decision {
+            session: session.id,
+            synthetic: session.synthetic,
+            input_sha256: "protected-hash".into(),
+            client: "0.1.0".into(),
+            schema: FEATURE_SCHEMA.into(),
+            rules: RULESET.into(),
+            model: None,
+            first: diagnose(&WindowStats::from(&session.intervals[0]), None),
+            refined: None,
+            predictions: vec![prediction],
+        },
+    };
+    let decisions = [
+        record(&current, Prediction::Disabled),
+        record(&current, Prediction::Failed),
+        record(&previous, Prediction::Expired),
+        record(&synthetic, Prediction::Insufficient),
+        record(&expired, Prediction::Expired),
+    ];
+    let uid = current.id.to_string();
+    let stats = monitoring(now, &[current, previous, synthetic, expired], &decisions);
+    assert_eq!(stats.latest_12h.episodes, 1);
+    assert_eq!(stats.preceding_12h.episodes, 1);
+    assert_eq!(stats.missing_gateway_delta_pp, Some(100.0));
+    assert_eq!(stats.missing_radio_delta_pp, Some(100.0));
+    assert_eq!(stats.latest_12h.inference["failed"], 1);
+    assert_eq!(stats.preceding_12h.inference["expired"], 1);
+    let output = serde_json::to_string(&stats).unwrap();
+    assert!(!output.contains(&uid) && !output.contains("protected-hash"));
+    assert_eq!(monitoring(now, &[], &[]).abstention_delta_pp, None);
+}

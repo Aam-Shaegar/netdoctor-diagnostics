@@ -8,8 +8,7 @@ import psycopg
 import pytest
 from psycopg import sql
 
-from common.files import private
-from server.adapters import secret
+from common.files import private, secret
 from server.database import Database, migrate
 from server.service import Service
 

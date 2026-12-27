@@ -52,6 +52,9 @@ def scenario(target: Path, model: Path) -> dict[str, object]:
         trail = audit()
         assert len(trail) == 4 and len(audit(version)) == 3
         assert len({row["result"]["input_sha256"] for row in trail}) == 1
+        metrics = subprocess.check_output([manager, "stats", root, version], timeout=30)
+        assert not json.loads(metrics)["latest_12h"]["episodes"]
+        assert session.encode() not in metrics and b"input_sha256" not in metrics
         assert evaluate("transfers") == []
         evaluate("delete", id=session)
         assert not audit()

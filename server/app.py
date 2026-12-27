@@ -15,9 +15,11 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
+from common.files import secret
+from common.metrics import instrument
 from common.publication import Publication
 
-from .adapters import Vault, fingerprint, secret
+from .adapters import Vault, fingerprint
 from .database import Database
 from .domain import Rejected
 from .partner import PartnerHTTP
@@ -136,6 +138,7 @@ def create(
     for page in ("portal", "install"):
         if (root / page).is_dir():
             app.mount("/" + page, StaticFiles(directory=root / page, html=True), name=page)
+    instrument(app, database.delivery_health)
     return app
 
 

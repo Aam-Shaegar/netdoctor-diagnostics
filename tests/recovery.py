@@ -89,6 +89,7 @@ def worker(env, config):
     try:
         with db.transaction() as tx:
             assert tx.purge(utc()) == 0
+            tx.refresh_health()
         yield Dispatcher(db, PartnerHTTP.load(config))
     finally:
         db.close()

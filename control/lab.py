@@ -12,6 +12,8 @@ from pathlib import Path
 
 import httpx
 
+from common.files import private
+
 from .watch import poll
 
 HOSTS = ("http://127.0.0.1:8711", "http://127.0.0.1:8712")
@@ -35,7 +37,7 @@ def points(
     processes: list[subprocess.Popen[bytes]] = []
     with tempfile.TemporaryDirectory() as root:
         path = Path(root) / "witness"
-        path.write_text(json.dumps(keys))
+        private(path, json.dumps(keys).encode())
         try:
             for port in ports:
                 args = [

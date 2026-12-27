@@ -19,6 +19,8 @@ END $$;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO nd_api, nd_delivery;
 GRANT SELECT ON schema_versions TO nd_api, nd_delivery;
+GRANT SELECT ON delivery_health TO nd_api;
+GRANT SELECT, INSERT, UPDATE ON delivery_health TO nd_delivery;
 GRANT INSERT ON audit_events TO nd_api, nd_delivery;
 GRANT SELECT, UPDATE (revision,report_days,grant_seconds,monthly_cap,pilot,setup_minor,line_minor,minute_minor,visit_minor,allowed_clients,nodes,integration) ON organizations TO nd_api;
 GRANT SELECT, UPDATE (last_step,role,enabled,nodes,revision) ON staff TO nd_api;

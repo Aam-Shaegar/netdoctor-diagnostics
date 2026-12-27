@@ -1,10 +1,8 @@
 import hashlib
 import hmac
 import json
-import os
 import secrets
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 import pyotp
@@ -41,12 +39,6 @@ class Vault:
             self.digest("credential", access),
             self.seal({"factor": factor}),
         )
-
-
-def secret(path: Path) -> bytes:
-    if path.is_symlink() or (path.stat().st_mode & 0o077 and os.name != "nt"):
-        raise ValueError("Файл ключа должен быть доступен только владельцу")
-    return path.read_bytes().strip()
 
 
 def fingerprint(value: dict[str, Any]) -> bytes:

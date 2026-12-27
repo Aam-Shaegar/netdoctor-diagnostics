@@ -9,7 +9,8 @@ from uuid import UUID
 
 import httpx
 
-from .adapters import secret
+from common.files import secret
+
 from .domain import PartnerFault, TicketEvent
 
 

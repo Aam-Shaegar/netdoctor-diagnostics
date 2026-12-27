@@ -37,6 +37,7 @@ jobs:
       - run: python3 -m tools.openapi
       - run: python3 -m tests.postgres
       - run: python3 -m tests.recovery
+      - run: python3 -m tests.performance
       - run: cargo build --locked --bin nd-model --example evaluate
       - run: python3 -m tests.model_release
       - run: python3 -m ml.train --dest "$RUNNER_TEMP/model"

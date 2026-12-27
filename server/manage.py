@@ -5,9 +5,9 @@ from pathlib import Path
 import psycopg
 from cryptography.fernet import Fernet
 
-from common.files import private
+from common.files import private, secret
 
-from .adapters import Vault, secret
+from .adapters import Vault
 from .database import Database, migrate
 from .domain import Role
 from .lifecycle import access, export_cases, issue_staff, onboard, retire

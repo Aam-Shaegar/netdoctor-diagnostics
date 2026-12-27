@@ -66,6 +66,10 @@ class Database:
             conn.execute("SET LOCAL TIME ZONE 'UTC'")
             yield Queries(conn)
 
+    def delivery_health(self) -> dict[str, float]:
+        with self.transaction() as tx:
+            return tx.delivery_health()
+
     def ready(self) -> bool:
         with self.pool.connection() as conn:
             writable = conn.execute(

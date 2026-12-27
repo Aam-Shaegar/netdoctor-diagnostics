@@ -9,6 +9,9 @@ from fastapi import FastAPI, Header, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 
+from common.files import secret
+from common.metrics import instrument
+
 from .status import Status, Vote
 
 
@@ -23,7 +26,7 @@ class Update(BaseModel):
 def create_app() -> FastAPI:
     credentials: dict[str, str] = {}
     if source := os.environ.get("ND_WITNESS_FILE"):
-        credentials = json.loads(Path(source).read_text())
+        credentials = json.loads(secret(Path(source)))
         if len(set(credentials.values())) != len(credentials) or any(
             len(key) < 32 for key in credentials.values()
         ):
@@ -65,4 +68,5 @@ def create_app() -> FastAPI:
             raise HTTPException(409)
         return Response(status_code=204)
 
+    instrument(app)
     return app

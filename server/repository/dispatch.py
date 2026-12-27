@@ -104,3 +104,44 @@ class DispatchQueries:
                 (org,),
             ).fetchall()
         return {**(counts or {}), "failures": failed}
+
+    def refresh_health(self) -> None:
+        pending, failed = 0, 0
+        oldest = None
+        context = self.conn.execute("SELECT current_setting('netdoctor.org',true)").fetchone()
+        enabled = self.conn.execute("SELECT id FROM organizations WHERE enabled ORDER BY id")
+        for (org,) in enabled:
+            self.conn.execute("SELECT set_config('netdoctor.org',%s,true)", (str(org),))
+            counts = self.conn.execute(
+                "SELECT count(*),count(*) FILTER(WHERE dead),min(occurred_at) "
+                "FROM dispatch WHERE org=%s AND delivered_at IS NULL",
+                (org,),
+            ).fetchone()
+            if counts:
+                pending += counts[0]
+                failed += counts[1]
+                if counts[2] is not None and (oldest is None or counts[2] < oldest):
+                    oldest = counts[2]
+        self.conn.execute(
+            "SELECT set_config('netdoctor.org',%s,true)",
+            (context[0] if context and context[0] else "",),
+        )
+        self.conn.execute(
+            "INSERT INTO delivery_health(checked_at,pending,failed,oldest) "
+            "VALUES(clock_timestamp(),%s,%s,%s) ON CONFLICT(singleton) DO UPDATE SET "
+            "checked_at=excluded.checked_at,pending=excluded.pending,failed=excluded.failed,oldest=excluded.oldest",
+            (pending, failed, oldest),
+        )
+
+    def delivery_health(self) -> dict[str, float]:
+        row = self.conn.execute(
+            "SELECT extract(epoch FROM checked_at),pending,failed,"
+            "greatest(0,extract(epoch FROM clock_timestamp()-oldest)) FROM delivery_health WHERE singleton"
+        ).fetchone()
+        at, pending, failed, age = row or (0, 0, 0, 0)
+        return {
+            "worker_last_success_seconds": float(at),
+            "queue_pending": float(pending),
+            "queue_failed": float(failed),
+            "queue_oldest_seconds": float(age),
+        }
