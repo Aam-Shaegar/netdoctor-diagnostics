@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from common.environment import enforce_https
 from common.files import secret
 
 
@@ -21,6 +22,7 @@ def origin(value: str) -> str:
         or not (url.scheme == "https" or (local and url.scheme == "http"))
     ):
         raise ValueError("Нужен адрес согласованного узла")
+    enforce_https(value)
     return value.rstrip("/")
 
 

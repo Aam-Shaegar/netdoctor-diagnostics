@@ -1,0 +1,12 @@
+services:
+  cabinet:
+    environment:
+      ND_PUBLICATION_KEY: "${ND_PUBLICATION_KEY:?}"
+      ND_PUBLICATION_DIR: /var/lib/netdoctor/publication
+    volumes:
+      - type: bind
+        source: "${ND_PUBLICATION_DIR:?}"
+        target: /var/lib/netdoctor/publication
+        read_only: true
+        bind:
+          create_host_path: false

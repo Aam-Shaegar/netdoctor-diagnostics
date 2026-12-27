@@ -9,6 +9,7 @@ from fastapi import FastAPI, Header, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 
+from common.environment import enforce_https, managed
 from common.files import secret
 from common.metrics import instrument
 
@@ -31,9 +32,12 @@ def create_app() -> FastAPI:
             len(key) < 32 for key in credentials.values()
         ):
             raise ValueError("Для каждой площадки нужен отдельный ключ")
+    if managed() and len(credentials) < 2:
+        raise ValueError("Для подтверждения нужно не менее двух наблюдателей")
     status = Status()
     app = FastAPI(title="NetDoctor Control", version="1.0", docs_url=None, redoc_url=None)
     if origin := os.environ.get("ND_INSTALL_ORIGIN"):
+        enforce_https(origin)
         app.add_middleware(CORSMiddleware, allow_origins=[origin], allow_methods=["HEAD"])
     lock = Lock()
     loads: list[float] = []

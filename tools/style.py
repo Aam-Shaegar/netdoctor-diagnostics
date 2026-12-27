@@ -61,7 +61,9 @@ def comments(name: str, data: bytes) -> list[int]:
             for i, line in enumerate(data.splitlines(), 1)
             if line.lstrip().startswith((b"#", b";", b"/*"))
         ]
-    if name.endswith("Dockerfile") or suffix in {".sh", ".ps1", ".txt"}:
+    if name.endswith(
+        ("Dockerfile", ".dockerignore", ".gitignore", ".gitattributes", "Caddyfile")
+    ) or suffix in {".sh", ".ps1", ".txt"}:
         return [i for i, line in enumerate(data.splitlines(), 1) if line.lstrip().startswith(b"#")]
     return []
 

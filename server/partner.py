@@ -9,6 +9,7 @@ from uuid import UUID
 
 import httpx
 
+from common.environment import enforce_https
 from common.files import secret
 
 from .domain import PartnerFault, TicketEvent
@@ -20,6 +21,7 @@ class Endpoint:
     access: str
 
     def __post_init__(self) -> None:
+        enforce_https(self.origin)
         target = urlsplit(self.origin)
         local = target.hostname in {"127.0.0.1", "localhost", "::1"}
         if (

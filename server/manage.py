@@ -8,7 +8,7 @@ from cryptography.fernet import Fernet
 from common.files import private, secret
 
 from .adapters import Vault
-from .database import Database, migrate
+from .database import Database, configured_dsn, migrate
 from .domain import Role
 from .lifecycle import access, export_cases, issue_staff, onboard, retire
 from .service import utc
@@ -46,7 +46,7 @@ def run() -> None:
         private(Path(os.environ["ND_VAULT_FILE"]), Fernet.generate_key())
         print("Создан ключ с правами владельца")
         return
-    dsn = os.environ["ND_DATABASE_URL"]
+    dsn = configured_dsn()
     if args.action == "migrate":
         print(migrate(dsn))
     elif args.action in {"fence", "suspend", "resume"}:

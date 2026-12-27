@@ -7,7 +7,7 @@ from pathlib import Path
 import psycopg
 import psycopg_pool
 
-from .database import Database
+from .database import Database, configured_dsn
 from .domain import PartnerFault
 from .partner import PartnerHTTP
 from .service import utc
@@ -21,7 +21,7 @@ def run() -> None:
     args = parser.parse_args()
     file = os.environ.get("ND_PARTNERS_FILE")
     partner = PartnerHTTP.load(Path(file) if file else None)
-    database = Database(os.environ["ND_DATABASE_URL"], capacity=2)
+    database = Database(configured_dsn(), capacity=2)
     database.start()
     try:
         if not database.ready():

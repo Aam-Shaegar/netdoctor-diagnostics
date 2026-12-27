@@ -1,12 +1,42 @@
 import hashlib
+import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
 from psycopg_pool import ConnectionPool
 
+from common.environment import managed
+from common.files import secret
+
 from .repository import Queries
+
+
+def configured_dsn() -> str:
+    location = os.environ.get("ND_DATABASE_URL_FILE")
+    direct = os.environ.get("ND_DATABASE_URL")
+    if location and direct:
+        raise ValueError("Укажите один источник параметров подключения")
+    value = secret(Path(location)).decode() if location else direct
+    if not value:
+        raise ValueError("Для подключения требуется ND_DATABASE_URL_FILE или ND_DATABASE_URL")
+    if managed():
+        options = conninfo_to_dict(value)
+        host = options.get("host")
+        if (
+            not location
+            or not isinstance(host, str)
+            or not host
+            or any(not name or name.startswith("/") for name in host.split(","))
+            or options.get("sslmode") != "verify-full"
+            or not options.get("sslrootcert")
+        ):
+            raise ValueError(
+                "Стенду и рабочей БД нужен файл подключения с проверкой сертификата и имени сервера"
+            )
+    return value
 
 
 def migrate(dsn: str, through: str | None = None) -> list[str]:

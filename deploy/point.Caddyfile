@@ -1,0 +1,38 @@
+{
+    admin off
+    auto_https off
+    persist_config off
+    servers {
+        timeouts {
+            read_header 5s
+            read_body 5s
+            idle 30s
+        }
+    }
+}
+
+https://{$ND_HOST} {
+    tls /run/secrets/tls-cert /run/secrets/tls-key
+    header {
+        -Server
+        Cache-Control no-store
+    }
+    request_body {
+        max_size 1KiB
+    }
+    @probes path /v1/ping /v1/load
+    @witness {
+        path /internal/v1/witness
+        method POST
+        remote_ip {$ND_OBSERVERS}
+    }
+    handle @probes {
+        reverse_proxy 127.0.0.1:8711
+    }
+    handle @witness {
+        reverse_proxy 127.0.0.1:8711
+    }
+    handle {
+        respond 404
+    }
+}

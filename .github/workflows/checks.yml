@@ -25,6 +25,7 @@ jobs:
       - run: cargo test --locked
       - run: python3 -m pip install -r requirements-dev.txt
       - run: python3 tools/style.py
+      - run: python3 -m tests.compose_check
       - run: ruff format --check . && ruff check .
       - run: npm ci && npm run check
       - run: npm run test:desktop
@@ -38,6 +39,7 @@ jobs:
       - run: python3 -m tests.postgres
       - run: python3 -m tests.recovery
       - run: python3 -m tests.performance
+      - run: python3 -m tests.compose_cycle
       - run: cargo build --locked --bin nd-model --example evaluate
       - run: python3 -m tests.model_release
       - run: python3 -m ml.train --dest "$RUNNER_TEMP/model"

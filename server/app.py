@@ -15,12 +15,13 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
+from common.environment import enforce_https, managed
 from common.files import secret
 from common.metrics import instrument
 from common.publication import Publication
 
 from .adapters import Vault, fingerprint
-from .database import Database
+from .database import Database, configured_dsn
 from .domain import Rejected
 from .partner import PartnerHTTP
 from .service import Service, utc
@@ -143,6 +144,10 @@ def create(
 
 
 def factory() -> FastAPI:
+    if managed():
+        enforce_https(os.environ.get("ND_WEB_POINT", ""))
+        if os.getenv("ND_ALLOW_TEST_DOWNLOADS") == "1":
+            raise ValueError("Стенд и рабочая среда не раздают тестовые сборки")
     file = os.environ.get("ND_PARTNERS_FILE")
     root = os.environ.get("ND_PUBLICATION_DIR")
     catalog = (
@@ -155,7 +160,7 @@ def factory() -> FastAPI:
         else None
     )
     return create(
-        os.environ["ND_DATABASE_URL"],
+        configured_dsn(),
         secret(Path(os.environ["ND_VAULT_FILE"])),
         partners=Path(file) if file else None,
         publication=catalog,

@@ -1,0 +1,176 @@
+x-runtime: &runtime
+  user: "${ND_UID:?}:${ND_GID:?}"
+  read_only: true
+  init: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: ["/tmp:size=16m,mode=1777,noexec,nosuid"]
+  pids_limit: 128
+  mem_limit: 384m
+  restart: unless-stopped
+
+x-image: &image
+  context: ..
+  dockerfile: deploy/Dockerfile
+
+x-app: &app
+  <<: *runtime
+  build:
+    <<: *image
+    target: application
+  depends_on:
+    provision:
+      condition: service_completed_successfully
+  networks: [database]
+
+x-point: &point
+  <<: *runtime
+  build:
+    <<: *image
+    target: point
+  environment:
+    ND_WITNESS_FILE: /run/secrets/witnesses
+    ND_METRICS_FILE: /run/secrets/point-metrics
+    ND_INSTALL_ORIGIN: "http://127.0.0.1:${ND_WEB_PORT:-8710}"
+  healthcheck:
+    test: ["CMD", "python", "-c", "__import__('httpx').head('http://127.0.0.1:8711/v1/ping',trust_env=False).raise_for_status()"]
+    interval: 15s
+    start_period: 8s
+
+x-observer: &observer
+  <<: *runtime
+  build:
+    <<: *image
+    target: lab-observer
+  networks: [probes]
+  depends_on:
+    alpha:
+      condition: service_healthy
+    beta:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:18.7-bookworm@sha256:d010eedf02d9fddccef1645e12d6ea4154b2b412606e130bc2149740613fcbc0
+    restart: unless-stopped
+    networks: [database]
+    shm_size: 128mb
+    environment:
+      POSTGRES_USER: nd_owner
+      POSTGRES_DB: netdoctor
+      POSTGRES_PASSWORD_FILE: /run/secrets/owner
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    command: ["postgres", "-c", "log_statement=none", "-c", "log_min_error_statement=panic", "-c", "timezone=UTC"]
+    volumes: ["lab-data:/var/lib/postgresql"]
+    secrets: [owner]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "nd_owner", "-d", "netdoctor"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+
+  provision:
+    <<: *runtime
+    restart: "no"
+    build:
+      <<: *image
+      target: provision
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [database]
+    secrets: [owner, vault, nd_api, nd_delivery]
+    volumes:
+      - type: bind
+        source: "${ND_LAB:?}/private"
+        target: /private
+        bind:
+          create_host_path: false
+
+  cabinet:
+    <<: *app
+    networks: [database, cabin-port]
+    environment:
+      ND_DATABASE_URL_FILE: /run/secrets/nd_api
+      ND_VAULT_FILE: /run/secrets/vault
+      ND_WEB_POINT: "http://127.0.0.1:${ND_ALPHA_PORT:-8711}"
+      ND_METRICS_FILE: /run/secrets/metrics
+    ports: ["127.0.0.1:${ND_WEB_PORT:-8710}:8710"]
+    secrets: [vault, nd_api, metrics]
+    healthcheck:
+      test: ["CMD","python","-c","__import__('httpx').get('http://127.0.0.1:8710/health/ready',trust_env=False).raise_for_status()"]
+      interval: 15s
+      start_period: 8s
+
+  delivery:
+    <<: *app
+    command: ["python", "-m", "server.worker"]
+    environment:
+      ND_DATABASE_URL_FILE: /run/secrets/nd_delivery
+    secrets: [nd_delivery]
+
+  alpha:
+    <<: *point
+    networks: [probes, alpha-port]
+    ports: ["127.0.0.1:${ND_ALPHA_PORT:-8711}:8711"]
+    secrets:
+      - witnesses
+      - source: alpha-metrics
+        target: point-metrics
+
+  beta:
+    <<: *point
+    networks: [probes, beta-port]
+    ports: ["127.0.0.1:${ND_BETA_PORT:-8712}:8711"]
+    secrets:
+      - witnesses
+      - source: beta-metrics
+        target: point-metrics
+
+  east:
+    <<: *observer
+    environment:
+      ND_OBSERVER_SITE: east
+    secrets:
+      - source: east-key
+        target: witness
+
+  west:
+    <<: *observer
+    environment:
+      ND_OBSERVER_SITE: west
+    secrets:
+      - source: west-key
+        target: witness
+
+networks:
+  cabin-port:
+  alpha-port:
+  beta-port:
+  database:
+    internal: true
+  probes:
+    internal: true
+volumes:
+  lab-data:
+secrets:
+  owner:
+    file: "${ND_LAB:?}/keys/owner"
+  vault:
+    file: "${ND_LAB:?}/keys/vault"
+  nd_api:
+    file: "${ND_LAB:?}/keys/nd_api"
+  nd_delivery:
+    file: "${ND_LAB:?}/keys/nd_delivery"
+  witnesses:
+    file: "${ND_LAB:?}/keys/witnesses"
+  metrics:
+    file: "${ND_LAB:?}/keys/metrics"
+  east-key:
+    file: "${ND_LAB:?}/keys/east"
+  west-key:
+    file: "${ND_LAB:?}/keys/west"
+  alpha-metrics:
+    file: "${ND_LAB:?}/keys/alpha"
+  beta-metrics:
+    file: "${ND_LAB:?}/keys/beta"

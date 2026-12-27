@@ -1,0 +1,17 @@
+services:
+  observer:
+    image: "${ND_POINT_IMAGE:?}"
+    user: "${ND_UID:-10001}:${ND_GID:-10001}"
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 48
+    environment:
+      ND_ENV: "${ND_ENV:?}"
+    command: ["python","-m","control.watch","--alpha","${ND_ALPHA:?}","--beta","${ND_BETA:?}","--site","${ND_SITE:?}","--key-file","/run/secrets/witness"]
+    secrets: [witness]
+secrets:
+  witness:
+    file: "${ND_SECRETS:?}/witness"
