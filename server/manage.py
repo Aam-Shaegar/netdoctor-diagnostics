@@ -1,9 +1,6 @@
 import argparse
-import json
 import os
-import re
 from pathlib import Path
-from uuid import uuid4
 
 import psycopg
 from cryptography.fernet import Fernet
@@ -13,42 +10,37 @@ from common.files import private
 from .adapters import Vault, secret
 from .database import Database, migrate
 from .domain import Role
-from .repository import Queries
-from .service import Service
+from .lifecycle import access, export_cases, issue_staff, onboard, retire
+from .service import utc
 
 
-def onboard(
-    dsn: str, vault: Vault, organization: str, users: dict[str, Role], destination: Path
-) -> None:
-    if not re.fullmatch(r"[a-z0-9_-]{2,40}", organization) or not users:
-        raise ValueError("Нужны код организации и роли сотрудников")
-    org = uuid4()
-    credentials = {}
-    with psycopg.connect(dsn, connect_timeout=5) as conn:
-        conn.execute("INSERT INTO organizations(id,slug) VALUES(%s,%s)", (org, organization))
-        data = Queries(conn)
-        data.audit(org, None, "organization.created", org)
-        for login, role in users.items():
-            user = uuid4()
-            raw, digest, factor = vault.create_staff(login)
-            conn.execute(
-                "INSERT INTO staff(org,id,role,login,credential,factor) VALUES(%s,%s,%s,%s,%s,%s)",
-                (org, user, role.value, login, digest, factor),
-            )
-            data.audit(org, None, "staff.created", user)
-            credentials[login] = {**raw, "organization": organization, "role": role.value}
-        private(destination, json.dumps(credentials, indent=2).encode())
-
-
-def main() -> None:
+def run() -> None:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="action", required=True)
     for name in ("init-key", "migrate", "purge"):
         commands.add_parser(name)
-    create = commands.add_parser("onboard")
-    create.add_argument("--org", required=True)
-    create.add_argument("--out", type=Path, required=True)
-    create.add_argument("--user", action="append", metavar="LOGIN=ROLE", required=True)
+    for name in (
+        "onboard",
+        "add-staff",
+        "renew-staff",
+        "fence",
+        "suspend",
+        "resume",
+        "export",
+        "retire",
+    ):
+        command = commands.add_parser(name)
+        command.add_argument("--org", required=True)
+        if name in {"onboard", "add-staff", "renew-staff", "export"}:
+            command.add_argument("--out", type=Path, required=True)
+        if name == "onboard":
+            command.add_argument("--user", action="append", metavar="LOGIN=ROLE", required=True)
+        if name in {"add-staff", "renew-staff"}:
+            command.add_argument("--login", required=True)
+        if name == "add-staff":
+            command.add_argument("--role", choices=list(Role), required=True)
+        if name == "retire":
+            command.add_argument("--confirm-org", required=True)
     args = parser.parse_args()
     if args.action == "init-key":
         private(Path(os.environ["ND_VAULT_FILE"]), Fernet.generate_key())
@@ -57,23 +49,54 @@ def main() -> None:
     dsn = os.environ["ND_DATABASE_URL"]
     if args.action == "migrate":
         print(migrate(dsn))
-        return
-    vault = Vault(secret(Path(os.environ["ND_VAULT_FILE"])))
-    if args.action == "onboard":
-        accounts = {
-            login: Role(value) for login, value in (pair.split("=", 1) for pair in args.user)
-        }
-        if len(accounts) != len(args.user):
-            parser.error("Повтор логина")
-        onboard(dsn, vault, args.org, accounts, args.out)
-        print("Создана организация. Данные первого входа записаны в закрытый файл")
-        return
-    database = Database(dsn)
-    database.start()
+    elif args.action in {"fence", "suspend", "resume"}:
+        print("Отозваны доступы", access(dsn, args.org, args.action))
+    elif args.action == "export":
+        print("Выгружены записи", export_cases(dsn, args.org, args.out))
+    elif args.action == "retire":
+        retire(dsn, args.org, args.confirm_org)
+        print("Обслуживание прекращено. Сохранены агрегаты расчётов и аудит")
+    elif args.action == "purge":
+        database = Database(dsn)
+        database.start()
+        try:
+            with database.transaction() as tx:
+                removed = tx.purge(utc())
+            print("Удалено истёкших квитанций", removed)
+        finally:
+            database.close()
+    else:
+        vault = Vault(secret(Path(os.environ["ND_VAULT_FILE"])))
+        if args.action == "onboard":
+            accounts = {
+                login: Role(value) for login, value in (pair.split("=", 1) for pair in args.user)
+            }
+            if len(accounts) != len(args.user):
+                parser.error("Повтор логина")
+            onboard(dsn, vault, args.org, accounts, args.out)
+        else:
+            issue_staff(
+                dsn,
+                vault,
+                args.org,
+                args.login,
+                args.out,
+                Role(args.role) if args.action == "add-staff" else None,
+            )
+        print("Данные входа записаны в закрытый файл")
+
+
+def main() -> None:
     try:
-        print("Удалено истёкших квитанций", Service(database, vault).purge())
-    finally:
-        database.close()
+        run()
+    except FileExistsError:
+        raise SystemExit("Укажите новый файл. Существующий не изменён") from None
+    except (ValueError, RuntimeError) as exc:
+        raise SystemExit(str(exc)) from None
+    except (psycopg.Error, OSError, KeyError):
+        raise SystemExit(
+            "Операция не подтверждена. Проверьте конфигурацию, права и состояние базы"
+        ) from None
 
 
 if __name__ == "__main__":

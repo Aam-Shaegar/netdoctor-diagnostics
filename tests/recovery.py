@@ -13,6 +13,7 @@ from psycopg.conninfo import make_conninfo
 from deploy.localdb import cluster, invoke
 from server.app import create
 from server.database import Database, migrate
+from server.lifecycle import access
 from server.partner import PartnerHTTP
 from server.service import utc
 from server.service.dispatch import Dispatcher
@@ -140,6 +141,7 @@ def create_receipts(env, api, config):
 def verify(env, api, config, state, database=SOURCE):
     case, payload, receipt = state
     assert not migrate(connection(env, database))
+    assert access(connection(env, database), "north", "fence")["sessions"] > 0
     with portal(env, api, config, database) as http:
         assert deliver(http, payload) == receipt
         reports = http.get("cases/" + case).raise_for_status().json()["reports"]

@@ -18,7 +18,7 @@ from server.adapters import Vault
 from server.app import create
 from server.database import migrate
 from server.domain import Role
-from server.manage import onboard
+from server.lifecycle import onboard
 
 
 def restricted(dsn, role="nd_api"):

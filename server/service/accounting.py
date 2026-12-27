@@ -2,7 +2,7 @@ from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
 
-from ..domain import Case, Outcome, Rejected, Role
+from ..domain import Case, Outcome, Rejected, Role, charge
 from ..ports import Transaction
 from . import Service
 from .observations import quality
@@ -121,9 +121,7 @@ class AccountingService:
             raise Rejected(422, "month_start_required")
         until = (period + timedelta(days=32)).replace(day=1)
         with self.core.authorized(token, Role.SUPERVISOR) as (tx, actor):
-            bill = tx.invoice(actor.org, period)
-            bill["billable"] = min(bill["active"], bill["cap"])
-            bill["total_minor"] = bill["setup_minor"] + bill["billable"] * bill["line_minor"]
+            bill = charge(tx.invoice(actor.org, period))
             stats = tx.statistics(actor.org, period, until, self.core.now())
             for row in stats:
                 row["cost_per_solved"] = fraction(row["cost_minor"], row["solved"])

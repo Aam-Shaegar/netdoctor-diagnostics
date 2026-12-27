@@ -1,0 +1,216 @@
+import json
+import os
+import re
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+from uuid import UUID, uuid4
+
+import psycopg
+from psycopg import sql
+
+from common.files import private
+
+from .adapters import Vault
+from .domain import Role, charge
+from .repository import Queries
+
+Connection = psycopg.Connection[tuple[Any, ...]]
+COLUMNS = {
+    "cases": "id,reference,line,status,version,arm,opened_at,finished_at",
+    "case_events": "case_id,version,occurred_at,received_at,decision,line_result,resolution,evidence,customer_confirmed,verified,minutes,visit,total_minor",
+    "contracts": "period,cap,setup_minor,line_minor",
+    "active_lines": "period,line,first_service",
+    "retired_periods": "period,active,billable,total_minor",
+}
+PURGE_ORDER = (
+    "incident_scope",
+    "incidents",
+    "observations",
+    "dispatch",
+    "case_events",
+    "receipts",
+    "grants",
+    "service_events",
+    "contracts",
+    "pilot_assignments",
+    "cases",
+    "sessions",
+    "staff",
+)
+
+
+@contextmanager
+def locked(dsn: str, slug: str) -> Iterator[tuple[Connection, UUID, bool]]:
+    with psycopg.connect(dsn, connect_timeout=5) as conn:
+        conn.execute("SET LOCAL lock_timeout='5s'")
+        conn.execute("SET LOCAL statement_timeout='60s'")
+        conn.execute("SET LOCAL TIME ZONE 'UTC'")
+        row = conn.execute(
+            "SELECT id,enabled FROM organizations WHERE slug=%s AND retired_at IS NULL FOR UPDATE",
+            (slug,),
+        ).fetchone()
+        if not row:
+            raise ValueError("Нет действующего договора с таким кодом")
+        Queries(conn).tenant(row[0])
+        yield conn, row[0], row[1]
+
+
+def provision(
+    conn: Connection, org: UUID, vault: Vault, slug: str, login: str, role: Role | None
+) -> dict[str, str]:
+    if not re.fullmatch(r"[a-z0-9_-]{2,40}", login):
+        raise ValueError("Недопустимый логин")
+    raw, digest, factor = vault.create_staff(login)
+    if role:
+        user = uuid4()
+        conn.execute(
+            "INSERT INTO staff(org,id,role,login,credential,factor) VALUES(%s,%s,%s,%s,%s,%s)",
+            (org, user, role.value, login, digest, factor),
+        )
+        event = "staff.created"
+    else:
+        row = conn.execute(
+            "UPDATE staff SET credential=%s,factor=%s,revision=revision+1,last_step=-1 "
+            "WHERE org=%s AND login=%s AND enabled RETURNING id,role",
+            (digest, factor, org, login),
+        ).fetchone()
+        if not row:
+            raise ValueError("Нет активного сотрудника с таким логином")
+        user, role = row[0], Role(row[1])
+        conn.execute(
+            "UPDATE sessions SET revoked_at=now() WHERE org=%s AND staff_id=%s AND revoked_at IS NULL",
+            (org, user),
+        )
+        conn.execute(
+            "UPDATE grants g SET revoked_at=now() FROM cases c WHERE (c.org,c.id)=(g.org,g.case_id) "
+            "AND c.org=%s AND c.owner_id=%s AND g.consumed_at IS NULL AND g.revoked_at IS NULL",
+            (org, user),
+        )
+        event = "staff.rotated"
+    Queries(conn).audit(org, None, event, user)
+    return {**raw, "organization": slug, "role": role.value}
+
+
+def onboard(
+    dsn: str, vault: Vault, organization: str, users: dict[str, Role], destination: Path
+) -> None:
+    if not re.fullmatch(r"[a-z0-9_-]{2,40}", organization) or not users:
+        raise ValueError("Нужны код организации и роли сотрудников")
+    org = uuid4()
+    with psycopg.connect(dsn, connect_timeout=5) as conn:
+        conn.execute("INSERT INTO organizations(id,slug) VALUES(%s,%s)", (org, organization))
+        data = Queries(conn)
+        data.audit(org, None, "organization.created", org)
+        credentials = {
+            login: provision(conn, org, vault, organization, login, role)
+            for login, role in users.items()
+        }
+        private(destination, json.dumps(credentials, indent=2).encode())
+
+
+def issue_staff(
+    dsn: str, vault: Vault, slug: str, login: str, destination: Path, role: Role | None
+) -> None:
+    with locked(dsn, slug) as (conn, org, enabled):
+        if not enabled:
+            raise ValueError("Обслуживание приостановлено")
+        account = provision(conn, org, vault, slug, login, role)
+        private(destination, json.dumps({login: account}, indent=2).encode())
+
+
+def access(dsn: str, slug: str, action: str) -> dict[str, int]:
+    if action not in {"fence", "suspend", "resume"}:
+        raise ValueError("Неизвестная операция")
+    with locked(dsn, slug) as (conn, org, enabled):
+        if action == "resume" and enabled:
+            raise ValueError("Организация уже активна")
+        changed = {}
+        for table, condition in (("sessions", ""), ("grants", " AND consumed_at IS NULL")):
+            query = sql.SQL(
+                "UPDATE {} SET revoked_at=now() WHERE org=%s AND revoked_at IS NULL" + condition
+            )
+            changed[table] = conn.execute(query.format(sql.Identifier(table)), (org,)).rowcount
+        if action != "fence":
+            conn.execute(
+                "UPDATE organizations SET enabled=%s,integration=false,revision=revision+1 WHERE id=%s",
+                (action == "resume", org),
+            )
+        Queries(conn).audit(org, None, "organization." + action, org)
+        return changed
+
+
+def export_cases(dsn: str, slug: str, destination: Path) -> dict[str, int]:
+    destination.parent.mkdir(exist_ok=True, parents=True, mode=0o700)
+    counts = {}
+    with (
+        tempfile.NamedTemporaryFile(dir=destination.parent) as output,
+        psycopg.connect(dsn, connect_timeout=5) as conn,
+    ):
+        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        conn.execute("SET LOCAL TIME ZONE 'UTC'")
+        row = conn.execute(
+            "SELECT id,retired_at FROM organizations WHERE slug=%s FOR SHARE", (slug,)
+        ).fetchone()
+        if not row:
+            raise ValueError("Организация не найдена")
+        org, retired = row
+        data = Queries(conn)
+        data.tenant(org)
+        output.write((json.dumps({"schema": "casebook.v1", "organization": slug}) + "\n").encode())
+        for name, columns in COLUMNS.items():
+            if bool(retired) != (name == "retired_periods"):
+                continue
+            names = sql.SQL(",").join(sql.Identifier(col) for col in columns.split(","))
+            statement = sql.SQL(
+                "SELECT json_build_object('type',%s::text,'value',row_to_json(t))::text "
+                "FROM (SELECT {} FROM {} WHERE org=%s ORDER BY 1,2) t"
+            ).format(names, sql.Identifier(name))
+            counts[name] = 0
+            with conn.cursor(name="casebook") as cursor:
+                cursor.execute(statement, (name, org))
+                for item in cursor:
+                    output.write(item[0].encode() + b"\n")
+                    counts[name] += 1
+        output.write((json.dumps({"counts": counts}) + "\n").encode())
+        output.flush()
+        os.fsync(output.fileno())
+        data.audit(org, None, "organization.exported", org)
+        os.link(output.name, destination)
+    return counts
+
+
+def retire(dsn: str, slug: str, confirmation: str) -> None:
+    if slug != confirmation:
+        raise ValueError("Повторите точный код отключаемой организации")
+    with locked(dsn, slug) as (conn, org, enabled):
+        if enabled:
+            raise ValueError("Сначала приостановите обслуживание")
+        if conn.execute(
+            "SELECT 1 FROM dispatch WHERE org=%s AND delivered_at IS NULL LIMIT 1", (org,)
+        ).fetchone():
+            raise ValueError("Перед прекращением обслуживания требуется сверить очередь заявок")
+        periods = list(conn.execute("SELECT period FROM contracts WHERE org=%s", (org,)))
+        data = Queries(conn)
+        for (period,) in periods:
+            bill = charge(data.invoice(org, period))
+            conn.execute(
+                "INSERT INTO retired_periods(org,period,active,billable,total_minor) VALUES(%s,%s,%s,%s,%s)",
+                (
+                    org,
+                    period,
+                    bill["active"],
+                    bill["billable"],
+                    bill["total_minor"],
+                ),
+            )
+        for name in PURGE_ORDER:
+            conn.execute(
+                sql.SQL("DELETE FROM {} WHERE org=%s").format(sql.Identifier(name)), (org,)
+            )
+        conn.execute(
+            "UPDATE organizations SET retired_at=now(), revision=revision+1 WHERE id=%s", (org,)
+        )
+        data.audit(org, None, "organization.retired", org)

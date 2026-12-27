@@ -5,6 +5,15 @@ from typing import Any
 from uuid import UUID
 
 
+def charge(bill: dict[str, Any]) -> dict[str, Any]:
+    units = min(bill["active"], bill["cap"])
+    return {
+        **bill,
+        "billable": units,
+        "total_minor": bill["setup_minor"] + units * bill["line_minor"],
+    }
+
+
 class Role(StrEnum):
     AGENT = "agent"
     ENGINEER = "engineer"

@@ -40,7 +40,7 @@ class Queries(Accounting, DispatchQueries, OperationsQueries):
     def login(self, org: str, name: str, proof: bytes) -> Staff | None:
         row = self.conn.execute(
             "SELECT s.org,s.id,s.role,s.factor FROM staff s JOIN organizations o ON o.id=s.org "
-            "WHERE o.slug=%s AND s.login=%s AND s.credential=%s AND s.enabled AND o.enabled",
+            "WHERE o.slug=%s AND s.login=%s AND s.credential=%s AND s.enabled AND o.enabled FOR UPDATE OF s FOR KEY SHARE OF o",
             (org, name, proof),
         ).fetchone()
         return Staff(row[0], row[1], Role(row[2]), row[3]) if row else None
