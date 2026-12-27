@@ -73,9 +73,11 @@ await page.exposeFunction("localRequest", async (input) => {
   return call;
 });
 await page.addInitScript(() => {
+  window.polls = 0;
   window.__TAURI_INTERNALS__ = {
     invoke: (cmd, { input }) => {
       if (cmd !== "execute") throw Error("Неверная команда Tauri");
+      if (input.op === "state") ++window.polls;
       return window.localRequest(input);
     },
   };
@@ -85,6 +87,7 @@ const heading = (name) =>
   page.getByRole("heading", { name, exact: true }).waitFor();
 const click = async (name) => button(name).click();
 try {
+  await page.clock.install();
   await page.goto("https://netdoctor.invalid/");
   await heading("Проверка связи");
   await screenshot("start");
@@ -183,6 +186,23 @@ try {
   assert.ok(plot.ticks.length >= 5);
   assert.equal(new Set(plot.ticks).size, plot.ticks.length);
   await screenshot("live");
+  const polls = await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      value: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    return window.polls;
+  });
+  await page.clock.fastForward(3000);
+  assert.equal(await page.evaluate(() => window.polls), polls);
+  const resumed = await page.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event("visibilitychange"));
+    return window.polls;
+  });
+  assert.equal(resumed, polls + 1);
+  await last;
   await button("Сейчас зависло").focus();
   await page.keyboard.press("Enter");
   await page.getByText(/Отметка сохранена/).waitFor();

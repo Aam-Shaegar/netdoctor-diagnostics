@@ -16,6 +16,7 @@ import {
   elapsed,
 } from "./types";
 import { Start } from "./Start";
+import { refreshWhileVisible } from "./refresh";
 import { Live } from "./Live";
 import { History } from "./History";
 import { Transfers } from "./Sharing";
@@ -89,19 +90,17 @@ function App() {
         if (!current || working.current) return;
         setStatus(data);
         if (!data.active) {
-          await refresh();
-          if (active && data.last && current)
-            await run({ op: "open", id: data.last });
+          if (active && data.last) await run({ op: "open", id: data.last });
+          else await refresh();
         }
       } catch (e) {
         if (current) setError(String(e));
       }
     }
-    void sync();
-    const timer = setInterval(sync, active ? 1000 : 30000);
+    const stop = refreshWhileVisible(sync, active ? 1000 : 30000);
     return () => {
       current = false;
-      clearInterval(timer);
+      stop();
     };
   }, [Boolean(active), refresh, run]);
   const navigation = [

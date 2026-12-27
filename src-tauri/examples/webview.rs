@@ -76,12 +76,21 @@ fn inspect(app: &tauri::AppHandle, seconds: u64) -> Result<Value, Box<dyn std::e
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments = std::env::args().skip(1).collect::<Vec<_>>();
+    if matches!(arguments.as_slice(), [op, _] if op == "background-measured") {
+        let mut signal = [0];
+        std::io::Read::read_exact(&mut std::io::stdin(), &mut signal)?;
+        if signal != [1] {
+            return Err("Счётчик нагрузки не готов".into());
+        }
+    }
     let seconds = match arguments.as_slice() {
         [] => 0,
-        [op, duration] if op == "background" => duration.parse::<u64>()?,
+        [op, duration] if op == "background" || op == "background-measured" => {
+            duration.parse::<u64>()?
+        }
         _ => return Err("Ожидается вызов без аргументов или background и длительность".into()),
     };
-    if seconds != 0 && !(30..=86400).contains(&seconds) {
+    if !arguments.is_empty() && !(30..=86400).contains(&seconds) {
         return Err("Недопустимый срок теста".into());
     }
     let temp = tempfile::tempdir()?;

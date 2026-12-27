@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, CircleCheck, Send, ShieldCheck } from "lucide-react";
+import { refreshWhileVisible } from "./refresh";
 import {
   execute,
   when,
@@ -230,11 +231,7 @@ export function Transfers() {
       setError(String(e));
     }
   }, []);
-  useEffect(() => {
-    void reload();
-    const timer = setInterval(reload, 5000);
-    return () => clearInterval(timer);
-  }, [reload]);
+  useEffect(() => refreshWhileVisible(reload, 5000), [reload]);
   async function act(id: string, action: "locate" | "revoke" | "erase") {
     if (busy) return;
     setBusy(true);

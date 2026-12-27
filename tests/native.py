@@ -134,14 +134,20 @@ def main() -> None:
             from tests.native_transfer import verify
 
             publish("Повтор разрешённой отправки после потери подтверждения", verify())
+        if os.getenv("ND_QUALIFY") != "1" and sys.platform == "win32":
+            brief = measure(view, 32, (8711, 8712), webview=True)
+            publish("Короткая проверка учёта процессов без оценки часового бюджета", brief)
+            assert brief["cpu_scope"] == "windows_job" and not brief["job_active_after_exit"]
         if os.getenv("ND_QUALIFY") == "1":
             os.environ["ND_PROFILE"] = "release"
             latency = measurements()
             publish("Первый результат на локальных узлах", latency)
             assert latency["p95_under_60_seconds"]
-            amount = measure(view, 3600, (8711, 8712))
+            amount = measure(view, 3600, (8711, 8712), webview=True)
             publish("Час фоновой работы, процесс Tauri и байты HTTP", amount)
             assert amount["meets_local_budgets"] and amount["runtime"] == "tauri-webview"
+            if sys.platform == "win32":
+                assert amount["job_total_processes"] > 1 and not amount["job_active_after_exit"]
 
 
 if __name__ == "__main__":

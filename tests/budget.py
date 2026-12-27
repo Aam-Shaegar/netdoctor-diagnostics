@@ -47,6 +47,7 @@ class Counter(socketserver.ThreadingTCPServer):
         self.target = target
         self.total = 0
         self.handshakes = 0
+        self.connections = 0
         self.first: float | None = None
         self.successes = 0
         self.lock = threading.Lock()
@@ -57,6 +58,8 @@ class Pipe(socketserver.BaseRequestHandler):
     server: Counter
 
     def handle(self) -> None:
+        with self.server.lock:
+            self.server.connections += 1
         progress = Progress()
         sent = False
         with (
@@ -105,8 +108,15 @@ def cpu_time(child: subprocess.Popen[bytes]) -> float:
 
 
 def measure(
-    binary: Path, seconds: int, ports: tuple[int, int], nodes: tuple[int, int] = UPSTREAM
+    binary: Path,
+    seconds: int,
+    ports: tuple[int, int],
+    nodes: tuple[int, int] = UPSTREAM,
+    *,
+    webview: bool = False,
 ) -> dict[str, object]:
+    if not 30 <= seconds <= 86400:
+        raise ValueError("Длительность должна составлять от 30 до 86400 секунд")
     if len(set(ports + nodes)) != 4 or any(not 1024 <= p <= 65535 for p in ports + nodes):
         raise ValueError("Для стенда нужны четыре разных пользовательских порта")
     digest = hashlib.sha256(binary.read_bytes()).hexdigest()
@@ -125,12 +135,27 @@ def measure(
             stack.callback(counter.shutdown)
             counters.append(counter)
         start = time.monotonic()
-        command = [str(binary), "background", str(seconds)]
+        command = [str(binary), "background-measured" if webview else "background", str(seconds)]
+        group = None
+        details = {}
         with subprocess.Popen(
-            command, env={**os.environ, "ND_LOCAL_DIR": directory}, stdout=subprocess.PIPE
+            command,
+            env={**os.environ, "ND_LOCAL_DIR": directory},
+            stdout=subprocess.PIPE,
+            stdin=subprocess.PIPE if webview else subprocess.DEVNULL,
         ) as child:
             before = 0.0 if sys.platform == "win32" else cpu_time(child)
             try:
+                if webview and sys.platform == "win32":
+                    from tests.windows_job import Job
+
+                    group = Job(child)
+                    stack.callback(group.close)
+                if webview:
+                    if child.stdin is None:
+                        raise RuntimeError("Невозможно разрешить запуск стенда")
+                    child.stdin.write(b"\x01")
+                    child.stdin.flush()
                 while True:
                     try:
                         data, _ = child.communicate(timeout=15)
@@ -146,7 +171,21 @@ def measure(
                 if child.poll() is None:
                     child.terminate()
             elapsed = time.monotonic() - start
+        scope = "process" if sys.platform == "win32" else "waited_children"
+        if group is not None:
+            measured, count, active = group.finish()
+            if measured < 0 or count < 1:
+                raise RuntimeError("Не получены данные о группе процессов")
+            scope = "windows_job"
+            details = {
+                "main_cpu_seconds": round(cpu, 4),
+                "job_total_processes": count,
+                "job_active_after_exit": active,
+            }
+            cpu = max(cpu, measured)
         observed = json.loads(data)
+        if webview and observed.get("runtime") != "tauri-webview":
+            raise RuntimeError("Неподходящий процесс интерфейса")
         intervals = observed["intervals"]
         if not intervals or elapsed < seconds or any(row["load_bytes"] for row in intervals):
             raise RuntimeError("Наблюдение не выдержало длительность или запустило лишнюю нагрузку")
@@ -167,16 +206,23 @@ def measure(
             "binary_sha256": digest,
             "wall_seconds": round(elapsed, 3),
             "cpu_seconds": round(cpu, 4),
+            "cpu_scope": scope,
+            **details,
             "cpu_percent_of_one_core": round(100 * cpu / elapsed, 5),
             "http_bytes_both_directions": sum(c.total for c in counters),
+            "tcp_connections_total": [c.connections for c in counters],
             "includes_transport_headers": False,
             "loopback": True,
             "first_response_seconds": round(min(c.first for c in counters if c.first) - start, 3),
             "successful_http_responses": totals,
             "tcp_connections_without_payload": handshakes,
             "retained_in_ring": retained,
-            "meets_local_budgets": 100 * cpu / elapsed <= 1.0
-            and sum(c.total for c in counters) <= 5_000_000 * seconds / 3600,
+            "meets_local_budgets": (
+                100 * cpu / elapsed <= 1.0
+                and sum(c.total for c in counters) <= 5_000_000 * seconds / 3600
+            )
+            if seconds >= 3600
+            else None,
             "duration_target": seconds,
             "intervals": len(intervals),
         }
@@ -187,14 +233,23 @@ if __name__ == "__main__":
     parser.add_argument("--seconds", type=int, default=3600, choices=range(30, 86401), metavar="N")
     parser.add_argument("--ports", type=int, nargs=2, default=(8711, 8712))
     parser.add_argument("--binary", type=Path)
+    parser.add_argument("--webview", action="store_true")
     parser.add_argument("--nodes", type=int, nargs=2, default=UPSTREAM)
     args = parser.parse_args()
+    if args.webview and args.binary is None:
+        parser.error("--webview требует --binary с путём к примеру webview")
     default = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "release/netdoctor"
     if sys.platform == "win32":
         default = default.with_suffix(".exe")
     print(
         json.dumps(
-            measure(args.binary or default, args.seconds, tuple(args.ports), tuple(args.nodes)),
+            measure(
+                args.binary or default,
+                args.seconds,
+                tuple(args.ports),
+                tuple(args.nodes),
+                webview=args.webview,
+            ),
             indent=2,
         )
     )

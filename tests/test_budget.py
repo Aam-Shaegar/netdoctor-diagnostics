@@ -22,6 +22,12 @@ def test_counter_ignores_failed_or_truncated_headers():
     assert meter.successes == 2
 
 
+@pytest.mark.parametrize("seconds", [-1, 0, 29, 86401])
+def test_bad_duration_cannot_launch_a_client(seconds):
+    with pytest.raises(ValueError, match="Длительность"):
+        measure(Path("unused"), seconds, (8711, 8712))
+
+
 @pytest.mark.parametrize("ports", [(8711, 8711), (1023, 8712), (18711, 8712), (8711, 65536)])
 def test_bad_ports_fail_before_launch(ports):
     with pytest.raises(ValueError, match="четыре"):
