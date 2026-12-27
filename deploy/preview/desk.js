@@ -69,6 +69,7 @@ const stories = {
 const item = (id) => document.getElementById(id);
 let role = "admin";
 let frame = -1;
+let generation = 0;
 let hideTimer;
 function visible(on) {
   clearTimeout(hideTimer);
@@ -76,16 +77,33 @@ function visible(on) {
   item("reveal").textContent = on ? "Скрыть данные" : "Показать данные";
   if (on) hideTimer = setTimeout(() => visible(false), 15000);
 }
+function invalidate() {
+  generation += 1;
+  frame = -1;
+  item("otp").value = "";
+  document.querySelector('[data-field="otp"]').disabled = true;
+  if (item("status").textContent === "Код скопирован")
+    item("status").textContent = "";
+}
+function usable() {
+  return !document.hidden && Date.now() % 30000 < 25000;
+}
 async function refresh() {
   const time = Math.floor(Date.now() / 1000);
-  item("remaining").textContent = "· ещё " + (30 - (time % 30)) + " с";
+  const remaining = 30 - (time % 30);
+  if (!usable()) {
+    if (frame !== -1) invalidate();
+    item("remaining").textContent = "· новый через " + remaining + " с";
+    return;
+  }
+  item("remaining").textContent = "· ещё " + remaining + " с";
   const step = Math.floor(time / 30);
   if (frame === step) return;
   const chosen = role;
+  invalidate();
+  const version = generation;
   frame = step;
-  item("otp").value = "";
   const copy = document.querySelector('[data-field="otp"]');
-  copy.disabled = true;
   try {
     const secret = Uint8Array.from(atob(accounts[chosen].seed), (letter) =>
       letter.charCodeAt(0),
@@ -105,18 +123,20 @@ async function refresh() {
     const code = ((mac.getUint32(offset) & 0x7fffffff) % 1000000)
       .toString()
       .padStart(6, "0");
-    if (chosen === role && step === frame) {
+    if (version !== generation) return;
+    if (usable() && Math.floor(Date.now() / 30000) === step) {
       item("otp").value = code;
       copy.disabled = false;
-    }
+    } else invalidate();
   } catch {
+    if (version !== generation) return;
     item("status").textContent =
       "Откройте эту страницу локально в Chrome или Safari.";
   }
 }
 function select(name) {
   role = name;
-  frame = -1;
+  invalidate();
   visible(false);
   for (const button of document.querySelectorAll("nav button"))
     button.setAttribute("aria-pressed", String(name === button.dataset.role));
@@ -150,8 +170,9 @@ for (const button of document.querySelectorAll("[data-field]")) {
     const field = item(id);
     const chosen = role;
     try {
-      if (id === "otp" && Math.floor(Date.now() / 30000) !== frame) {
+      if (id === "otp") {
         await refresh();
+        if (!usable() || Math.floor(Date.now() / 30000) !== frame) return;
       }
       if (!field.value || chosen !== role) return;
       await navigator.clipboard.writeText(field.value);
@@ -172,7 +193,8 @@ for (const button of document.querySelectorAll("[data-field]")) {
 item("reveal").onclick = () => visible(item("key").type === "password");
 document.addEventListener("visibilitychange", () => {
   visible(false);
-  if (!document.hidden) void refresh();
+  if (document.hidden) invalidate();
+  else void refresh();
 });
 if (location.protocol === "file:") {
   select(role);
