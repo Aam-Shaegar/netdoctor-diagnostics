@@ -1,6 +1,7 @@
 import hashlib
+import hmac
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from uuid import UUID
@@ -74,7 +75,20 @@ def apply_schema(conn: psycopg.Connection, through: str | None = None) -> list[s
 
 
 class Database:
-    def __init__(self, dsn: str, capacity: int = 8, *, organization: str | None = None):
+    def __init__(
+        self,
+        dsn: str,
+        capacity: int = 8,
+        *,
+        organization: str | None = None,
+        proof: Callable[[UUID], bytes] | None = None,
+        require_binding: bool = False,
+    ):
+        if require_binding and (not organization or not proof):
+            raise ValueError("Для проверки ключа нужны сайт и хранилище компании")
+        self.proof = proof
+        self.require_binding = require_binding
+        self.binding: bytes | None = None
         self.organization = organization
         self.bound: UUID | None = None
         self.pool = ConnectionPool(
@@ -92,12 +106,25 @@ class Database:
         if self.organization:
             with self.pool.connection() as conn:
                 row = conn.execute(
-                    "SELECT id FROM organizations WHERE slug=%s AND retired_at IS NULL",
+                    "SELECT id,key_binding FROM organizations WHERE slug=%s AND retired_at IS NULL",
                     (self.organization,),
                 ).fetchone()
                 if not row:
                     raise RuntimeError("Организация сайта не подключена")
-                self.bound = row[0]
+                bound, binding = row
+                if binding is not None:
+                    if not self.proof or not hmac.compare_digest(self.proof(bound), binding):
+                        raise RuntimeError("Ключ хранилища или среда не соответствуют установке")
+                elif self.require_binding:
+                    raise RuntimeError("Сначала свяжите ключ с установкой при обновлении базы")
+                self.bound = bound
+                self.binding = binding
+        elif self.proof is not None:
+            with self.pool.connection() as conn:
+                if conn.execute(
+                    "SELECT 1 FROM organizations WHERE key_binding IS NOT NULL LIMIT 1"
+                ).fetchone():
+                    raise RuntimeError("Для выделенной установки требуется профиль сайта")
 
     def close(self) -> None:
         self.pool.close()
@@ -124,8 +151,8 @@ class Database:
             if (
                 self.organization
                 and not conn.execute(
-                    "SELECT 1 FROM organizations WHERE id=%s AND slug=%s AND enabled",
-                    (self.bound, self.organization),
+                    "SELECT 1 FROM organizations WHERE id=%s AND slug=%s AND enabled AND key_binding IS NOT DISTINCT FROM %s::bytea",
+                    (self.bound, self.organization, self.binding),
                 ).fetchone()
             ):
                 return False

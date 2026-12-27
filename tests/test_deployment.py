@@ -282,3 +282,49 @@ def test_wizard_and_validation_do_not_echo_secret(tmp_path, monkeypatch, capsys)
         for value in ("not-a-public-value", "never-log-this")
     )
     assert not root.exists()
+
+
+def test_ticket_setup_only_allows_the_same_company_and_origin(tmp_path):
+    import secrets
+
+    source, inputs, root = fixture(tmp_path)
+    endpoint = "https://desk.example.org"
+    content = tmp_path / "tickets"
+    private(content, b"{}")
+    access = secrets.token_urlsafe(34)
+
+    def partner(slug="north", url=endpoint, key=access):
+        return json.dumps({slug: {"origin": url, "access": key}}).encode()
+
+    for incorrect in (
+        b"{}",
+        b'{"north":1}',
+        b'{"north":{"origin":false,"access":"bad"}}',
+        b'{"north":{},"north":{}}',
+        partner("south"),
+        partner(url="http://127.0.0.1:8710"),
+        partner(url="https://care.example.org"),
+        partner(url="https://desk.example.org/path"),
+        partner(key="tiny"),
+    ):
+        content.write_bytes(incorrect)
+        with pytest.raises(ValueError):
+            create(source, inputs, root, partner_file=content)
+        assert not root.exists()
+    content.write_bytes(partner())
+    create(source, inputs, root, partner_file=content)
+    assert check(root)
+    assert [
+        file.relative_to(root).as_posix()
+        for file in root.rglob("*")
+        if file.is_file() and access.encode() in file.read_bytes()
+    ] == ["cabinet/secrets/partners"]
+    next_root = tmp_path / "another"
+    content.write_bytes(partner(url="https://other.example.org"))
+    with pytest.raises(ValueError, match="смены получателя"):
+        create(source, inputs, next_root, previous=root, partner_file=content)
+    content.write_bytes(partner(key=secrets.token_urlsafe(34)))
+    create(source, inputs, next_root, previous=root, partner_file=content)
+    assert check(next_root)
+    assert (next_root / "cabinet/secrets/partners").read_bytes() == content.read_bytes()
+    assert (root / "cabinet/secrets/partners").read_bytes() == partner()

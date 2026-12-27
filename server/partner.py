@@ -49,9 +49,23 @@ class PartnerHTTP:
     def load(cls, path: Path | None) -> "PartnerHTTP":
         if path is None:
             return cls({})
-        data = json.loads(secret(path))
+        return cls.parse(secret(path))
+
+    @classmethod
+    def parse(cls, content: bytes) -> "PartnerHTTP":
+        def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+            fields = dict(pairs)
+            if len(fields) != len(pairs):
+                raise ValueError("Повтор параметра системы заявок")
+            return fields
+
+        data = json.loads(content, object_pairs_hook=unique)
         if not isinstance(data, dict) or not all(
-            re.fullmatch(r"[a-z0-9_-]{2,40}", slug) for slug in data
+            re.fullmatch(r"[a-z0-9_-]{2,40}", slug)
+            and isinstance(value, dict)
+            and set(value) == {"origin", "access"}
+            and all(isinstance(item, str) for item in value.values())
+            for slug, value in data.items()
         ):
             raise ValueError("Неверная конфигурация партнёра")
         return cls({name: Endpoint(**value) for name, value in data.items()})

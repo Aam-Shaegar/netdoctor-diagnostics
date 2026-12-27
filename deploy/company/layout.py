@@ -9,7 +9,7 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from common.files import private, protected
 from common.publication import Publication
-from common.site import Site
+from common.site import Site, public_origin
 from server.partner import PartnerHTTP
 
 from . import SetupError
@@ -39,6 +39,7 @@ def config(plan: Deployment, node: str, publication: str | None = None) -> dict[
     kind = "service" if node == "cabinet" else "point" if node in POINTS else "observer"
     values = {
         "ND_ENV": plan.environment,
+        "ND_REQUIRE_BINDING": "1",
         "ND_UID": str(plan.uid),
         "ND_GID": str(plan.gid),
         "ND_SECRETS": "./secrets",
@@ -192,6 +193,12 @@ def check(root: Path) -> dict[str, int]:
         partners = PartnerHTTP.load(folder / "partners")
         if set(partners.organizations()) - {plan.site.organization}:
             raise SetupError("В интеграции указан другой получатель")
+        for peer in partners.accounts.values():
+            if public_origin(peer.origin) in {plan.host(n) for n in ("cabinet", *POINTS)}:
+                raise SetupError("Системе заявок нужен отдельный разрешённый домен")
+            if peer.access in keys:
+                raise SetupError("Системе заявок нужен собственный ключ")
+            keys.add(peer.access)
         for purpose in USERS:
             raw = saved[purpose + "-db"].decode()
             password = conninfo_to_dict(raw)["password"]
@@ -230,6 +237,7 @@ def create(
     previous: Path | None = None,
     catalog: Path | None = None,
     trust: Path | None = None,
+    partner_file: Path | None = None,
 ) -> dict[str, int]:
     plan = Deployment.load(source)
     if dest.exists() or dest.is_symlink():
@@ -241,6 +249,16 @@ def create(
         reuse(plan, previous, files)
         if (previous / "publication.hex").exists() and not catalog:
             raise SetupError("Для обновления повторно укажите каталог и независимый открытый ключ")
+    if partner_file:
+        original = PartnerHTTP.parse(files["cabinet"]["partners"]).accounts
+        supplied = protected(partner_file, 16384)
+        target = PartnerHTTP.parse(supplied).accounts
+        slug = plan.site.organization
+        if set(target) != {slug}:
+            raise SetupError("Укажите один адрес системы заявок для организации из плана")
+        if original and (set(original) != {slug} or original[slug].origin != target[slug].origin):
+            raise SetupError("Для смены получателя сначала завершите обмен и сверку очереди")
+        files["cabinet"]["partners"] = supplied
     if bool(catalog) != bool(trust):
         raise SetupError("Для публикации нужен каталог вместе с открытым ключом")
     public = trusted(trust) if trust else None

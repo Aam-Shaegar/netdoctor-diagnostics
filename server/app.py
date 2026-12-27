@@ -62,12 +62,21 @@ def create(
     publication: Publication | None = None,
     web_point: str | None = None,
     site: Site | None = None,
+    require_binding: bool = False,
 ) -> FastAPI:
     point = origin(web_point or (site.alpha if site else None))
     if site and point != site.alpha:
         raise ValueError("Точка страницы установки не совпадает с профилем сайта")
-    database = Database(dsn, organization=site.organization if site else None)
-    service = Service(database, Vault(key), now)
+    vault = Vault(key)
+    slug = site.organization if site else None
+    environment = os.getenv("ND_ENV", "development")
+    database = Database(
+        dsn,
+        organization=slug,
+        proof=lambda org: vault.binding(environment, org, slug or ""),
+        require_binding=require_binding,
+    )
+    service = Service(database, vault, now)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -180,6 +189,9 @@ def create(
 
 
 def factory() -> FastAPI:
+    binding = os.environ.get("ND_REQUIRE_BINDING", "0")
+    if binding not in {"0", "1"}:
+        raise ValueError("Неизвестный режим привязки установки")
     site_file = os.environ.get("ND_SITE_FILE")
     site = Site.load(Path(site_file)) if site_file else None
     if local_site := os.getenv("ND_LAB_SITE"):
@@ -210,4 +222,5 @@ def factory() -> FastAPI:
         publication=catalog,
         web_point=os.environ.get("ND_WEB_POINT"),
         site=site,
+        require_binding=binding == "1",
     )

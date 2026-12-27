@@ -1,5 +1,7 @@
+import hmac
 from hashlib import sha256
 from pathlib import Path
+from uuid import UUID
 
 import psycopg
 from psycopg import sql
@@ -32,9 +34,41 @@ def cabinet(root: Path, purpose: str) -> str:
     )
 
 
+def pending(conn: psycopg.Connection) -> list[str]:
+    files = sorted((ROOT.parent / "server" / "migrations").glob("*.sql"))
+    rows: dict[str, str] = dict(conn.execute("SELECT name,digest FROM schema_versions"))
+    applied = {f.name: sha256(f.read_bytes()).hexdigest() for f in files[: len(rows)]}
+    if not rows or rows != applied or "011_client.sql" not in rows:
+        raise SetupError(
+            "Нужна полная согласованная история схемы выделенной установки начиная с 011"
+        )
+    return [p.name for p in files[len(rows) :]]
+
+
+def binding(root: Path, plan: Deployment, org: UUID) -> bytes:
+    vault = Vault(secret(root / "cabinet" / "secrets" / "vault"))
+    return vault.binding(plan.environment, org, plan.site.organization)
+
+
+def matches(root: Path, plan: Deployment, org: UUID, stored: bytes) -> bool:
+    return hmac.compare_digest(stored, binding(root, plan, org))
+
+
+def bind(conn: psycopg.Connection, root: Path, plan: Deployment, org: UUID) -> None:
+    row = conn.execute(
+        "UPDATE organizations SET key_binding=%s WHERE id=%s AND slug=%s AND key_binding IS NULL RETURNING id",
+        (binding(root, plan, org), org, plan.site.organization),
+    ).fetchone()
+    if not row:
+        raise SetupError("Не удалось связать ключ с единственной организацией")
+
+
 def ready(root: Path) -> dict[str, str]:
     check(root)
-    plan = Deployment.load(root / "plan.json")
+    return service_access(root, Deployment.load(root / "plan.json"), current=True)
+
+
+def service_access(root: Path, plan: Deployment, *, current: bool) -> dict[str, str]:
     status = {}
     for purpose, group in USERS.items():
         name = getattr(plan.database, purpose)
@@ -63,25 +97,43 @@ def ready(root: Path) -> dict[str, str]:
             known = conn.execute("SELECT slug,enabled FROM organizations").fetchall()
             if known != [(plan.site.organization, True)]:
                 raise SetupError("В выделенной базе нет ожидаемой активной организации")
-            current = {
-                p.name: sha256(p.read_bytes()).hexdigest()
-                for p in (ROOT.parent / "server" / "migrations").glob("*.sql")
-            }
-            if not current or current != dict(
-                conn.execute("SELECT name,digest FROM schema_versions")
-            ):
-                raise SetupError("Версия схемы отличается от поставки")
+            if current:
+                if pending(conn):
+                    raise SetupError("Версия схемы отличается от поставки")
+                if api:
+                    existing = conn.execute("SELECT id,key_binding FROM organizations").fetchone()
+                    if (
+                        not existing
+                        or existing[1] is None
+                        or not matches(root, plan, existing[0], existing[1])
+                    ):
+                        raise SetupError("Хранилище не соответствует установке")
             status[purpose] = group
     return status
 
 
-def fresh(conn: psycopg.Connection, plan: Deployment) -> None:
+def owner_dsn(root: Path, plan: Deployment, owner_file: Path, confirm: str) -> str:
+    if confirm != plan.site.organization or owner_file.resolve().is_relative_to(root.resolve()):
+        raise SetupError("Подтвердите код компании и храните пароль владельца вне комплекта")
+    return dsn(
+        plan,
+        plan.database.owner,
+        secret(owner_file).decode(),
+        str((root / "cabinet" / "secrets" / "ca").resolve()),
+    )
+
+
+def verify_owner(conn: psycopg.Connection, plan: Deployment) -> None:
     channel(conn, plan.database.owner, plan)
     entry = conn.execute(
         "SELECT rolcreaterole AND NOT (rolsuper OR rolreplication OR rolbypassrls) AND d.datdba=r.oid FROM pg_roles r JOIN pg_database d ON d.datname=current_database() WHERE r.rolname=current_user"
     ).fetchone()
     if entry != (True,):
         raise SetupError("Нужен владелец выделенной БД с CREATEROLE без суперправ")
+
+
+def fresh(conn: psycopg.Connection, plan: Deployment) -> None:
+    verify_owner(conn, plan)
     if conn.execute(
         "SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace UNION ALL SELECT 1 FROM pg_proc WHERE pronamespace='public'::regnamespace LIMIT 1"
     ).fetchone():
@@ -98,12 +150,9 @@ def install(root: Path, owner_file: Path, confirm: str) -> list[str]:
     plan = Deployment.load(root / "plan.json")
     folder = root / "cabinet" / "secrets"
     dest = root / "first-entry.json"
-    if confirm != plan.site.organization or owner_file.resolve().is_relative_to(root.resolve()):
-        raise SetupError("Подтвердите код компании и храните пароль владельца вне комплекта")
+    access = owner_dsn(root, plan, owner_file, confirm)
     if dest.exists() or dest.is_symlink():
         raise FileExistsError
-    owner = plan.database.owner
-    access = dsn(plan, owner, secret(owner_file).decode(), str((folder / "ca").resolve()))
     with psycopg.connect(access) as conn:
         conn.execute("SET LOCAL lock_timeout='5s'")
         conn.execute("SET LOCAL statement_timeout='60s'")
@@ -132,4 +181,8 @@ def install(root: Path, owner_file: Path, confirm: str) -> list[str]:
         invite_owner(
             conn, Vault(secret(folder / "vault")), plan.site.organization, plan.administrator, dest
         )
+        row = conn.execute("SELECT id FROM organizations WHERE slug=%s", (confirm,)).fetchone()
+        if not row:
+            raise SetupError("Не удалось создать выделенную организацию")
+        bind(conn, root, plan, row[0])
     return applied

@@ -13,6 +13,7 @@ from . import SetupError
 from .database import install, ready
 from .health import inspect
 from .layout import check, create
+from .maintenance import reissue, upgrade
 from .plan import Deployment, wizard
 
 
@@ -32,16 +33,29 @@ def inputs() -> argparse.Namespace:
         type=Path,
         help="Сохранить действующие ключи этой компании при обновлении и замене сертификатов",
     )
+    build.add_argument(
+        "--partner-file", type=Path, help="Закрытый файл адреса и ключа собственной системы заявок"
+    )
     build.add_argument("--catalog", type=Path, help="Каталог установщиков канала stable")
     build.add_argument("--trust", type=Path, help="Открытый ключ каталога из доверенного источника")
     for name, title in (
         ("check", "Проверить файлы без сети"),
         ("database", "Установить схему и роли в пустом выделенном кластере"),
         ("test-db", "Проверить доступ двух ролей и версию БД"),
+        ("reissue", "Заменить первое приглашение до активации сотрудника"),
+        ("upgrade", "Проверить план обновления существующей установки и применить по запросу"),
     ):
         command = commands.add_parser(name, help=title)
         command.add_argument("--root", type=Path, required=True)
-        if name == "database":
+        if name == "upgrade":
+            command.add_argument(
+                "--apply",
+                action="store_true",
+                help="Применить миграции и обновить права в одной транзакции",
+            )
+        if name == "reissue":
+            command.add_argument("--out", type=Path, required=True)
+        if name in {"database", "upgrade", "reissue"}:
             command.add_argument("--owner-password-file", type=Path, required=True)
             command.add_argument("--confirm-org", required=True)
     online = commands.add_parser(
@@ -66,6 +80,7 @@ def run() -> None:
                 previous=args.previous,
                 catalog=args.catalog,
                 trust=args.trust,
+                partner_file=args.partner_file,
             )
             if args.action == "prepare"
             else check(args.root)
@@ -73,6 +88,17 @@ def run() -> None:
         print(json.dumps({"layout": "valid", "remaining_tls_days": days}))
         if min(days.values()) < 14:
             print("Срок действия одного из сертификатов меньше двух недель. Запланируйте замену.")
+        return
+    if args.action == "reissue":
+        reissue(args.root, args.owner_password_file, args.confirm_org, args.out)
+        print("Новое приглашение сохранено. Предыдущий код отозван.")
+        return
+    if args.action == "upgrade":
+        print(
+            json.dumps(
+                upgrade(args.root, args.owner_password_file, args.confirm_org, apply=args.apply)
+            )
+        )
         return
     if args.action == "database":
         steps = install(args.root, args.owner_password_file, args.confirm_org)

@@ -4,6 +4,7 @@ import json
 import secrets
 from datetime import datetime
 from typing import Any
+from uuid import UUID
 
 import pyotp
 from cryptography.fernet import Fernet
@@ -16,6 +17,9 @@ class Vault:
 
     def digest(self, scope: str, value: str) -> bytes:
         return hmac.digest(self.index_key, (scope + "\0" + value).encode(), "sha256")
+
+    def binding(self, environment: str, org: UUID, slug: str) -> bytes:
+        return self.digest("installation", f"{environment}/{org}/{slug}")
 
     def seal(self, value: dict[str, Any]) -> bytes:
         return self.cipher.encrypt(

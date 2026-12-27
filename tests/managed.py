@@ -20,6 +20,7 @@ from deploy.localdb import invoke
 from server.app import factory
 from tests.deployment_fixture import fixture
 from tests.live import serve
+from tests.maintenance import historical, key_checks
 from tests.test_company import DEMO
 
 
@@ -38,6 +39,7 @@ def provision(base, env, password):
             )
         )
         db.execute("CREATE DATABASE netdoctor OWNER nd_owner")
+        db.execute("CREATE DATABASE netdoctor_legacy OWNER nd_owner")
     private(base / "owner-password", password)
 
 
@@ -46,6 +48,7 @@ def configure(root, env):
     active = {k: v for k, v in env.items() if not k.startswith("ND_")}
     active.update(
         ND_ENV="staging",
+        ND_REQUIRE_BINDING="1",
         ND_SITE_FILE=str(files / "site.json"),
         ND_PARTNERS_FILE=str(files / "partners"),
         ND_VAULT_FILE=str(files / "vault"),
@@ -66,6 +69,14 @@ def configure(root, env):
             assert http.get("/install/company.json").json()["profile"] is None
             invite = json.loads((root / "first-entry.json").read_bytes())
             assert invite["login"] == "owner"
+            previous = json.loads((root / "original").read_bytes())
+            assert (
+                http.post(
+                    "/api/v1/enrollments/begin",
+                    json={"organization": "north", "code": previous["code"]},
+                ).status_code
+                == 410
+            )
             entry = (
                 http.post(
                     "/api/v1/enrollments/begin",
@@ -136,7 +147,9 @@ def run(base, env, port, config, materials, root):
             pass
         else:
             raise AssertionError("Принят сертификат чужого домена")
+        key_checks(root)
         configure(root, env)
+        historical(config, materials, root)
         print(
             json.dumps(
                 {
@@ -146,6 +159,10 @@ def run(base, env, port, config, materials, root):
                     "service_accounts": 2,
                     "repeat_rejected": True,
                     "admin_otp": True,
+                    "wrong_vault_rejected": True,
+                    "schema_upgrade": "011",
+                    "migration_rollback": True,
+                    "idempotent_upgrade": True,
                     "company_profile": True,
                     "worker": True,
                 }
@@ -174,7 +191,7 @@ def main():
             "--locale=C",
         )
         (data / "pg_hba.conf").write_text(
-            "local all all peer\nhostssl netdoctor all 127.0.0.1/32 scram-sha-256\n",
+            "local all all peer\nhostssl netdoctor,netdoctor_legacy all 127.0.0.1/32 scram-sha-256\n",
             encoding="ascii",
         )
         options = f"-p {port} -h 127.0.0.1 -k {base} -c ssl=on -c ssl_cert_file={materials}/db.crt -c ssl_key_file={materials}/db.key -c log_min_error_statement=panic"

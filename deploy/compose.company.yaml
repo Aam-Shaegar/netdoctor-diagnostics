@@ -2,6 +2,7 @@ services:
   cabinet:
     environment:
       ND_SITE_FILE: /run/secrets/company-site
+      ND_REQUIRE_BINDING: "${ND_REQUIRE_BINDING:-0}"
     secrets:
       - company-site
 
