@@ -46,10 +46,10 @@ Section "NetDoctor"
   SetShellVarContext current
   InitPluginsDir
   SetOutPath "$PLUGINSDIR\candidate"
-  File /r "${BUNDLE}/*"
+  File /r "${BUNDLE}\*"
   SetOutPath "$INSTDIR"
-  File "${TOOLS}/nd-update.exe"
-  File "${TOOLS}/nd-model.exe"
+  File "${TOOLS}\nd-update.exe"
+  File "${TOOLS}\nd-model.exe"
 !ifdef NOTICES
   File /oname=ThirdPartyNotices.txt "${NOTICES}"
 !endif

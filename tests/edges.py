@@ -5,6 +5,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from tests.images import ensure, images
+
 
 def check(project, environment):
     if not re.fullmatch("netdoctor-[a-z0-9-]+", project):
@@ -19,8 +21,8 @@ def check(project, environment):
         "-f",
         "deploy/compose.lab.yaml",
     ]
-    definition = Path("deploy/compose.service.yaml").read_text()
-    image = re.search(r"caddy:[a-z0-9.-]+@sha256:[0-9a-f]{64}", definition)[0]
+    image = images()["caddy"]
+    ensure(image)
     with tempfile.TemporaryDirectory() as work:
         cert = Path(work) / "tls-cert"
         key = Path(work) / "tls-key"
@@ -60,6 +62,7 @@ def check(project, environment):
                     "run",
                     "-d",
                     "--rm",
+                    "--pull=never",
                     "--network",
                     "container:" + instance,
                     "--read-only",

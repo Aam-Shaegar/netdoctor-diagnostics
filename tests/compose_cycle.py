@@ -6,10 +6,13 @@ from pathlib import Path
 
 from deploy.prepare import prepare
 from tests.edges import check as verify_tls
+from tests.images import ensure, images
 from tests.lab import check as verify_lab
 
 
 def main():
+    for image in images().values():
+        ensure(image)
     name = "netdoctor-" + secrets.token_hex(8)
     with tempfile.TemporaryDirectory() as work:
         root = Path(work) / "private-lab"
