@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import secrets
 import socket
 import subprocess
@@ -11,9 +12,30 @@ from common.files import private
 from deploy.localdb import binary
 
 
+def grant_user(root):
+    if root.parent != Path(tempfile.gettempdir()) or not root.name.startswith("nd-transfer-"):
+        raise ValueError("Разрешён только отдельный тестовый каталог")
+    system = Path(os.environ["SYSTEMROOT"]) / "System32"
+    identity = subprocess.check_output(
+        [system / "whoami.exe", "/user", "/fo", "csv", "/nh"], timeout=10
+    )
+    match = re.fullmatch(rb'"[^"]+","(S-1-[0-9]+(?:-[0-9]+)+)"', identity.strip())
+    if not match:
+        raise RuntimeError("Не удалось определить пользователя тестового процесса")
+    sid = match.group(1).decode("ascii")
+    subprocess.run(
+        [system / "icacls.exe", root, "/grant:r", f"*{sid}:(OI)(CI)F"],
+        stdout=subprocess.DEVNULL,
+        check=True,
+        timeout=10,
+    )
+
+
 def verify():
     with tempfile.TemporaryDirectory(prefix="nd-transfer-") as work:
         root = Path(work)
+        if sys.platform == "win32":
+            grant_user(root)
         cluster = root / "data"
         credential = secrets.token_urlsafe(36)
         initial = root / "initial"
