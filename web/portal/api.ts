@@ -26,6 +26,7 @@ export interface API {
 export type PageProps = { api: API; session: Session };
 
 const messages: Record<string, string> = {
+  accounting_unit_fixed: "Единица расчёта уже закреплена. Обновите настройки.",
   stale_activity_page:
     "Журнал изменился или время просмотра истекло. Запросите события заново.",
   login_reserved: "Логин занят сотрудником или действующим приглашением.",

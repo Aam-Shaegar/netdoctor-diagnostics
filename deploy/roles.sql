@@ -34,6 +34,9 @@ BEGIN
     IF to_regclass('account_activity') IS NOT NULL THEN
         GRANT SELECT ON account_activity TO nd_api;
     END IF;
+    IF to_regclass('accounting_units') IS NOT NULL THEN
+        GRANT SELECT, INSERT (org,code,digits) ON accounting_units TO nd_api;
+    END IF;
 END $$;
 GRANT SELECT, UPDATE (revision,report_days,grant_seconds,monthly_cap,pilot,setup_minor,line_minor,minute_minor,visit_minor,allowed_clients,nodes,integration) ON organizations TO nd_api;
 GRANT SELECT, UPDATE (last_step,role,enabled,nodes,revision) ON staff TO nd_api;

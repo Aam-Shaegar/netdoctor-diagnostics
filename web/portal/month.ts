@@ -1,4 +1,5 @@
 import { saveFile } from "./export";
+import { display, minorLabel, type Unit } from "./money";
 
 export const variants = {
   assisted: "С приложением",
@@ -44,10 +45,6 @@ export interface Statement {
   groups: Group[];
 }
 
-export function asMoney(amount: bigint | string) {
-  return BigInt(amount).toLocaleString("ru-RU");
-}
-
 export function perSolved(group: Group) {
   if (!group.solved) return null;
   const n = BigInt(group.solved);
@@ -59,11 +56,9 @@ export function perSolved(group: Group) {
   return (cents / 100n).toString() + (fraction ? "," + fraction : "");
 }
 
-export function meanCost(group: Group) {
+export function meanCost(group: Group, unit?: Unit | null) {
   const average = perSolved(group);
-  if (average === null) return "Нет данных";
-  const [major, fraction] = average.split(",");
-  return asMoney(major) + (fraction ? "," + fraction : "");
+  return average === null ? "Нет данных" : display(average, unit);
 }
 
 export function costs(d: Statement) {
@@ -88,7 +83,7 @@ export function costs(d: Statement) {
   };
 }
 
-export function exportMonth(data: Statement) {
+export function exportMonth(data: Statement, unit?: Unit | null) {
   const bill = data.invoice;
   const total = costs(data);
   const period = data.period.slice(0, 7);
@@ -109,7 +104,7 @@ export function exportMonth(data: Statement) {
   }
   const ratio = (n: number | null) =>
     n === null ? null : (n * 100).toFixed(4).replace(".", ",");
-  const minor = "мин. ден. ед.";
+  const minor = minorLabel(unit);
   const service = "Обслуживание";
   add(service, "Успешные привязки", bill.services, "события");
   add(service, "Отменённые привязки", bill.cancellations, "события");

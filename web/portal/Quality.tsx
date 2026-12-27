@@ -2,17 +2,17 @@ import { useState } from "react";
 import { useCompany } from "../company";
 import { Download, Printer, ReceiptText, ChartColumn } from "lucide-react";
 import { type PageProps, useResource, number, percent } from "./api";
-import { Heading, Metric, Reload, Wait } from "./common";
+import { Heading, Metric, Reload, Wait, Problem } from "./common";
+import { display, type Unit, useUnit } from "./money";
 import {
   variants,
   meanCost,
-  asMoney,
   costs,
   exportMonth,
   type Statement,
 } from "./month";
 
-function Finance({ data }: { data: Statement }) {
+function Finance({ data, unit }: { data: Statement; unit?: Unit | null }) {
   const bill = data.invoice;
   const total = costs(data);
   const pilot = data.groups.filter((g) => g.arm !== "standard");
@@ -25,14 +25,14 @@ function Finance({ data }: { data: Statement }) {
           Расчёт обслуживания
         </h2>
         <div className="monthly-total">
-          <strong>{asMoney(bill.total_minor_exact)}</strong>
-          <small>мин. ден. ед.</small>
+          <strong>{display(bill.total_minor_exact, unit)}</strong>
+          <small>{unit?.code ?? "мин. ден. ед."}</small>
         </div>
         <div className="monthly-label">
           <b>
-            {number(bill.billable)} × {number(bill.line_minor)} за линию
+            {number(bill.billable)} × {display(bill.line_minor, unit)} за линию
           </b>
-          <span>+ {number(bill.setup_minor)} за подключение</span>
+          <span>+ {display(bill.setup_minor, unit)} за подключение</span>
         </div>
         <progress
           aria-label="Использован лимит по линиям"
@@ -60,21 +60,21 @@ function Finance({ data }: { data: Statement }) {
           Затраты на поддержку
         </h2>
         <div className="monthly-total">
-          <strong>{asMoney(total.amount)}</strong>
-          <small>мин. ден. ед.</small>
+          <strong>{display(total.amount, unit)}</strong>
+          <small>{unit?.code ?? "мин. ден. ед."}</small>
         </div>
         <dl>
           <div>
             <dt>Операторы и выезды</dt>
-            <dd>{asMoney(total.staff)}</dd>
+            <dd>{display(total.staff, unit)}</dd>
           </div>
           <div>
             <dt>Инфраструктура</dt>
-            <dd>{asMoney(total.infrastructure)}</dd>
+            <dd>{display(total.infrastructure, unit)}</dd>
           </div>
           <div>
             <dt>Установка клиента</dt>
-            <dd>{asMoney(total.install)}</dd>
+            <dd>{display(total.install, unit)}</dd>
           </div>
         </dl>
         <small>
@@ -117,6 +117,8 @@ function Finance({ data }: { data: Statement }) {
 
 export function Quality({ api }: PageProps) {
   const { current } = useCompany();
+  const money = useUnit(api);
+  const unit = money.data?.unit;
   const lab =
     current?.site.organization === "lab" &&
     current.site.service.startsWith("http://");
@@ -164,24 +166,38 @@ export function Quality({ api }: PageProps) {
             }}
           />
         </label>
-        <Reload task={task} />
+        <Reload
+          task={{
+            busy: task.busy || money.busy,
+            load: () => {
+              void task.load();
+              void money.load();
+            },
+          }}
+        />
         <button
           className="primary"
-          disabled={!data || task.busy}
-          onClick={() => data && exportMonth(data)}
+          disabled={!data || task.busy || money.busy}
+          onClick={() => data && exportMonth(data, unit)}
         >
           <Download />
           Скачать CSV
         </button>
         <button
           className="secondary"
-          disabled={!data || task.busy}
+          disabled={!data || task.busy || money.busy}
           onClick={() => window.print()}
         >
           <Printer />
           Печать
         </button>
       </Heading>
+      {money.error && (
+        <Problem
+          text="Единица расчёта недоступна. Показываем суммы в минимальных единицах."
+          retry={money.load}
+        />
+      )}
       {!data || !bill ? (
         <Wait task={task} />
       ) : (
@@ -212,7 +228,7 @@ export function Quality({ api }: PageProps) {
               detail="За 7 дней · цель без роста"
             />
           </section>
-          <Finance data={data} />
+          <Finance data={data} unit={unit} />
           <section className="panel">
             <h2>Результаты по типу помощи</h2>
             <p>
@@ -265,7 +281,7 @@ export function Quality({ api }: PageProps) {
                             {g.confirmed} из {g.solved}
                           </small>
                         </td>
-                        <td>{meanCost(g)}</td>
+                        <td>{meanCost(g, unit)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -275,7 +291,11 @@ export function Quality({ api }: PageProps) {
             <small>
               Затраты включают работу оператора, выезды, инфраструктуру и
               установку клиента. В столбце «С выездом» указано число заявок.
-              Суммы в минимальных денежных единицах.
+              {unit
+                ? "Суммы в " +
+                  unit.code +
+                  ". Среднее включает дробные части минимальной единицы."
+                : "Суммы в минимальных денежных единицах."}
             </small>
           </section>
         </>

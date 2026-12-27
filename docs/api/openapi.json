@@ -3064,6 +3064,34 @@
         "title": "StaffResult",
         "type": "object"
       },
+      "StoredUnit": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "digits": {
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "title": "Digits",
+            "type": "integer"
+          },
+          "registered_at": {
+            "format": "date-time",
+            "title": "Registered At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "digits",
+          "registered_at"
+        ],
+        "title": "StoredUnit",
+        "type": "object"
+      },
       "Summary": {
         "additionalProperties": false,
         "properties": {
@@ -3159,6 +3187,67 @@
         ],
         "title": "TeamInfo",
         "type": "object"
+      },
+      "UnitChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "all_periods": {
+            "title": "All Periods",
+            "type": "boolean"
+          },
+          "code": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "digits": {
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "title": "Digits",
+            "type": "integer"
+          },
+          "minor_per_unit": {
+            "maximum": 10000.0,
+            "minimum": 1.0,
+            "title": "Minor Per Unit",
+            "type": "integer"
+          },
+          "revision": {
+            "maximum": 2000000000.0,
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "digits",
+          "revision",
+          "minor_per_unit",
+          "all_periods"
+        ],
+        "title": "UnitChoice",
+        "type": "object"
+      },
+      "UnitInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoredUnit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "unit"
+        ],
+        "title": "UnitInfo",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -3174,6 +3263,120 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/accounting/unit": {
+      "get": {
+        "operationId": "unit_api_v1_accounting_unit_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Unit"
+      },
+      "put": {
+        "operationId": "choose_unit_api_v1_accounting_unit_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnitChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Choose Unit"
+      }
+    },
     "/api/v1/cases": {
       "get": {
         "operationId": "cases_api_v1_cases_get",

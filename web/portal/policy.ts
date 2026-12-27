@@ -1,5 +1,7 @@
 import { nodes, type NodeId } from "./api";
 
+import type { Unit } from "./money";
+
 export const numeric = [
   ["grant_seconds", "Срок кода, секунд", 30, 600],
   ["report_days", "Хранение отчёта, дней", 1, 14],
@@ -43,15 +45,24 @@ export function amounts(fields: Inputs): Values | null {
   return values;
 }
 
-export async function readPolicy(file: File): Promise<Inputs> {
+export async function readPolicy(
+  file: File,
+  unit: Unit | null,
+): Promise<Inputs> {
   if (file.size > 4096) throw Error();
   const text = new TextDecoder("utf-8", { fatal: true }).decode(
     await file.arrayBuffer(),
   );
   const source = JSON.parse(text);
   if (
-    source?.format !== "policy.v1" ||
-    Object.keys(source).length !== numeric.length + 1 ||
+    !source ||
+    (unit
+      ? source.format !== "policy.v2" ||
+        source.unit?.code !== unit.code ||
+        source.unit?.digits !== unit.digits ||
+        Object.keys(source.unit).length !== 2
+      : source.format !== "policy.v1") ||
+    Object.keys(source).length !== numeric.length + (unit ? 2 : 1) ||
     !numeric.every(
       ([k, , min, max]) =>
         Object.hasOwn(source, k) && integer(source[k], min, max),

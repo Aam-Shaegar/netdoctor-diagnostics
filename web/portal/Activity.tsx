@@ -25,6 +25,7 @@ const kinds: Record<string, string> = {
   "invitation.created": "Создано приглашение",
   "invitation.withdrawn": "Приглашение отозвано",
   "invitation.claimed": "Начата регистрация по приглашению",
+  "accounting.unit": "Указана единица расчёта",
   "company.updated": "Сохранён профиль компании",
   "policy.updated": "Обновлены правила и тарифы",
   "team.mfa_required": "Второй фактор включён для всей команды",

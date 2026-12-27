@@ -15,6 +15,7 @@ import "./launch.css";
 import "./rules.css";
 import "./monthly.css";
 import "./activity.css";
+import "./money.css";
 
 function Brand() {
   const { current } = useCompany();

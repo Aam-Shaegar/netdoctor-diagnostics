@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 import { type API, useTask } from "./api";
 import { Problem } from "./common";
+import { UnitChoice } from "./UnitChoice";
+import { type Unit, amountWithUnit, useUnit } from "./money";
 import { saveJSON } from "./export";
 import { NodeList } from "./Team";
 import {
@@ -21,7 +23,13 @@ import {
   type Policy,
 } from "./policy";
 
-function Estimate({ values }: { values: ReturnType<typeof amounts> }) {
+function Estimate({
+  values,
+  unit,
+}: {
+  values: ReturnType<typeof amounts>;
+  unit?: Unit | null;
+}) {
   const [active, setActive] = useState("100");
   const valid = /^[0-9]{1,10}$/.test(active);
   const count = BigInt(valid ? active : 0);
@@ -49,16 +57,20 @@ function Estimate({ values }: { values: ReturnType<typeof amounts> }) {
       </label>
       <div aria-live="polite">
         {values && valid ? (
-          <div className="estimate-bill">
+          <div
+            className={
+              monthly > 999999999n ? "estimate-bill expanded" : "estimate-bill"
+            }
+          >
             <span>К оплате за линии</span>
             <b>
               {numberFormat.format(used)} ×{" "}
-              {numberFormat.format(values.line_minor)}
+              {amountWithUnit(values.line_minor, unit)}
             </b>
             <span>За обычный месяц</span>
-            <b>{numberFormat.format(monthly)}</b>
+            <b>{amountWithUnit(monthly, unit)}</b>
             <span>Первый месяц с подключением</span>
-            <strong>{numberFormat.format(total)}</strong>
+            <strong>{amountWithUnit(total, unit)}</strong>
           </div>
         ) : (
           <small>Проверьте значения в полях. Используйте целые числа.</small>
@@ -130,6 +142,9 @@ export function Settings({
   children: ReactNode;
 }) {
   const task = useTask();
+  const money = useUnit(api);
+  const unit = money.data?.unit;
+  const [revision, setRevision] = useState(value.revision);
   const [fields, setFields] = useState(() => asInputs(value));
   const [confirm, setConfirm] = useState<Policy>();
   const [error, setError] = useState("");
@@ -146,13 +161,16 @@ export function Settings({
     setConfirm(undefined);
     setReading(true);
     try {
-      setFields(await readPolicy(source));
+      if (unit === undefined) throw Error();
+      setFields(await readPolicy(source, unit));
       setTransfer(
         "Семь значений загружены в черновик. Сверьте изменения перед сохранением.",
       );
     } catch {
       setFileError(
-        "Не удалось прочитать шаблон. Нужен файл policy.v1 до 4 КБ с семью числовыми параметрами.",
+        unit
+          ? "Не удалось прочитать шаблон. Нужен policy.v2 до 4 КБ с той же валютой и числом знаков."
+          : "Не удалось прочитать шаблон. Нужен файл policy.v1 до 4 КБ с семью числовыми параметрами.",
       );
     } finally {
       setReading(false);
@@ -175,7 +193,7 @@ export function Settings({
             setError("Проверьте значения и допустимые диапазоны.");
             return;
           }
-          const next = draft(source, value.revision, values);
+          const next = draft(source, revision, values);
           if (!next) {
             setError(
               "Укажите до 20 разных версий в формате 0.2.0 через запятую.",
@@ -220,6 +238,9 @@ export function Settings({
                   Number(fields[key]) > max
                 }
               />
+              {unit && key.endsWith("_minor") && values && (
+                <b className="sub-money">{amountWithUnit(values[key], unit)}</b>
+              )}
               <small>
                 От {numberFormat.format(min)} до {numberFormat.format(max)}
               </small>
@@ -285,7 +306,19 @@ export function Settings({
         </fieldset>
       </form>
       <div className="policy-side">
-        <Estimate values={values} />
+        <Estimate values={values} unit={unit} />
+        <UnitChoice
+          api={api}
+          info={money}
+          disabled={locked || !!confirm}
+          revision={revision}
+          changed={() => {
+            setRevision(revision + 1);
+            setTransfer("");
+            setFileError("");
+            setConfirm(undefined);
+          }}
+        />
         <section className="panel">
           <h2>
             <FileSliders />
@@ -301,7 +334,7 @@ export function Settings({
             name="policy_file"
             accept=".json,application/json"
             hidden
-            disabled={locked}
+            disabled={locked || unit === undefined}
             onChange={(event) => {
               const source = event.target.files?.[0];
               event.target.value = "";
@@ -312,7 +345,7 @@ export function Settings({
             <button
               className="secondary"
               onClick={() => file.current?.click()}
-              disabled={locked}
+              disabled={locked || unit === undefined}
             >
               <Upload />
               Загрузить шаблон
@@ -322,11 +355,16 @@ export function Settings({
               onClick={() =>
                 values &&
                 saveJSON("netdoctor-policy.json", {
-                  format: "policy.v1",
+                  ...(unit
+                    ? {
+                        format: "policy.v2",
+                        unit: { code: unit.code, digits: unit.digits },
+                      }
+                    : { format: "policy.v1" }),
                   ...values,
                 })
               }
-              disabled={locked || !values}
+              disabled={locked || !values || unit === undefined}
             >
               <Download />
               Скачать шаблон

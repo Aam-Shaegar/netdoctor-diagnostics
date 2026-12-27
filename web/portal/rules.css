@@ -42,6 +42,16 @@
   margin: 18px 0;
   overflow-wrap: anywhere;
 }
+.estimate-bill.expanded {
+  grid-template-columns: minmax(0, 1fr);
+}
+.estimate-bill.expanded b {
+  text-align: left;
+  font-size: 17px;
+}
+.estimate-bill.expanded strong {
+  font-size: clamp(17px, 1.56vw, 22px);
+}
 .estimate-bill b {
   text-align: right;
 }

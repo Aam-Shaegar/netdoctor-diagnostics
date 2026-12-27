@@ -16,6 +16,24 @@ class AccountingService:
     def __init__(self, service: Service):
         self.core = service
 
+    def unit(self, token: str) -> dict[str, Any]:
+        with self.core.authorized(token) as (tx, actor):
+            if actor.role not in (Role.ADMIN, Role.AGENT, Role.SUPERVISOR):
+                raise Rejected(403, "role_denied")
+            return {"unit": tx.unit(actor.org)}
+
+    def choose_unit(self, token: str, code: str, digits: int, revision: int) -> dict[str, Any]:
+        with self.core.authorized(token, Role.ADMIN, step=True) as (tx, actor):
+            added = tx.choose_unit(actor.org, code, digits, revision)
+            if added is None:
+                raise Rejected(409, "stale_policy")
+            if added:
+                tx.audit(actor.org, actor.user, "accounting.unit", actor.org)
+            row = tx.unit(actor.org)
+            if not row or (row["code"], row["digits"]) != (code, digits):
+                raise Rejected(409, "accounting_unit_fixed")
+            return {"unit": row}
+
     def proof(self, tx: Transaction, case: Case, value: Outcome) -> tuple[bool, bool]:
         if not value.before_id and not value.after_id:
             return False, False

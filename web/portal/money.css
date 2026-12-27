@@ -1,0 +1,65 @@
+.money-form,
+.money-check,
+.money-example,
+.money-form label:not(.check) {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+.money-form {
+  margin-top: 15px;
+  gap: 16px;
+}
+.money-form > div:first-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(80px, 1fr);
+  gap: 10px;
+}
+.money-form select {
+  width: 100%;
+}
+.money-current,
+.money-example,
+.money-check {
+  border-radius: 13px;
+  background: var(--wash);
+  padding: 14px 16px;
+  line-height: 1.55;
+}
+.money-check {
+  gap: 14px;
+  background: #fff7e6;
+}
+.money-check p {
+  color: #694314;
+}
+.money-current {
+  margin: 12px 0;
+  display: flex;
+  gap: 9px;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.money-choice .buttons {
+  flex-wrap: wrap;
+}
+.money-form strong,
+.money-current strong,
+.sub-money {
+  color: var(--teal);
+}
+.sub-money {
+  display: block;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.money-choice .confirmation {
+  margin-top: 14px;
+}
+.money-choice .money-example small {
+  color: var(--ink);
+}
+.money-form .money-check .check {
+  align-items: flex-start;
+}

@@ -64,6 +64,32 @@ MONTH = sql.SQL("""
 class Accounting:
     conn: psycopg.Connection[tuple[Any, ...]]
 
+    def unit(self, org: UUID) -> dict[str, Any] | None:
+        with self.conn.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(
+                "SELECT code,digits,registered_at FROM accounting_units WHERE org=%s", (org,)
+            ).fetchone()
+
+    def choose_unit(self, org: UUID, code: str, digits: int, revision: int) -> bool | None:
+        inserted = (
+            self.conn.execute(
+                "INSERT INTO accounting_units(org,code,digits) VALUES (%s,%s,%s) "
+                "ON CONFLICT(org) DO NOTHING",
+                (org, code, digits),
+            ).rowcount
+            == 1
+        )
+
+        if (
+            inserted
+            and not self.conn.execute(
+                "UPDATE organizations SET revision=revision+1 WHERE id=%s AND revision=%s",
+                (org, revision),
+            ).rowcount
+        ):
+            return None
+        return inserted
+
     def assign(self, org: UUID, line: str, proposal: str) -> str:
         row = self.conn.execute("SELECT pilot FROM organizations WHERE id=%s", (org,)).fetchone()
         if not row or not row[0]:

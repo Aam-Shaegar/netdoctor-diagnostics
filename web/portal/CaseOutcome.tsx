@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useTask, time, type API } from "./api";
 import { Problem } from "./common";
+import { useUnit, amountWithUnit } from "./money";
 import type { Ticket, Received } from "./Cases";
 
 export const decisions = {
@@ -52,6 +53,9 @@ interface Props {
 }
 export function Outcome({ ticket, reports, api, saved }: Props) {
   const task = useTask();
+  const money = useUnit(api);
+  const unit = money.data?.unit;
+  const [values, setValues] = useState({ infra: "", install: "" });
   const [decision, setDecision] = useState<keyof typeof decisions>("note");
   const [confirm, setConfirm] = useState(false);
   const closed = decision === "close";
@@ -193,14 +197,52 @@ export function Outcome({ ticket, reports, api, saved }: Props) {
           <summary>
             Дополнительные расходы <ChevronDown />
           </summary>
+          {unit && (
+            <p>
+              Введите целые минимальные единицы. Например, 100 →{" "}
+              {amountWithUnit(100, unit)}.
+            </p>
+          )}
+          {money.error && (
+            <Problem
+              text="Не удалось уточнить единицу. Укажите целые суммы в минимальных единицах."
+              retry={money.load}
+            />
+          )}
           <div className="grid-form">
             <label>
               Инфраструктура, мин. ден. ед.
-              <input name="infra" type="number" min="0" max="1000000000" />
+              <input
+                name="infra"
+                type="number"
+                min="0"
+                max="1000000000"
+                onChange={(event) =>
+                  setValues({ ...values, infra: event.target.value })
+                }
+              />
+              {unit && /^[0-9]{1,10}$/.test(values.infra) && (
+                <b className="sub-money">
+                  {amountWithUnit(Number(values.infra), unit)}
+                </b>
+              )}
             </label>
             <label>
               Установка, мин. ден. ед.
-              <input name="install" type="number" min="0" max="1000000000" />
+              <input
+                name="install"
+                type="number"
+                min="0"
+                max="1000000000"
+                onChange={(event) =>
+                  setValues({ ...values, install: event.target.value })
+                }
+              />
+              {unit && /^[0-9]{1,10}$/.test(values.install) && (
+                <b className="sub-money">
+                  {amountWithUnit(Number(values.install), unit)}
+                </b>
+              )}
             </label>
           </div>
         </details>

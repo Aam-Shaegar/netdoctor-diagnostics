@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from datetime import timedelta
 from pathlib import Path
 
 import httpx
@@ -108,6 +109,19 @@ def main():
             assert api.query("SELECT count(*) FROM company_profiles") == [(3,)]
             assert api.query("SELECT role FROM staff WHERE login='new-agent'") == [("agent",)]
             assert not api.query("SELECT 1 FROM invitations")
+            api.now += timedelta(seconds=75)
+            users = {
+                role: api.credentials(role, factor=True)
+                for role in ("agent", "admin", "supervisor")
+            }
+            subprocess.run(
+                ["node", "tests/money.mjs"],
+                input=json.dumps({"origin": dataset["origin"], "auth": users}),
+                text=True,
+                check=True,
+                timeout=85,
+            )
+            assert api.query("SELECT code,digits FROM accounting_units") == [("NDT", 2)]
             print(
                 "Состояния карточек, инцидента, политик и четырёх линий подтверждены в PostgreSQL"
             )
