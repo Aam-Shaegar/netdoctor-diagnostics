@@ -1,6 +1,6 @@
 use super::{SystemInterface, support::Support};
 use crate::domain::*;
-use crate::service::{LOAD_BYTES, MeasurementSource, RecordObservation};
+use crate::service::{BLOCK_BYTES, LOAD_BYTES, MeasurementSource, RecordObservation};
 use reqwest::{Url, blocking::Client, redirect::Policy};
 use std::io::Read;
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
@@ -107,6 +107,25 @@ fn destinations(alpha: &str, beta: &str, server: &str) -> Result<([Url; 2], Supp
     Ok(([a, b], Support(service)))
 }
 
+fn guarded_load(
+    mut permitted: impl FnMut() -> bool,
+    mut receive: impl FnMut(Duration) -> Result<()>,
+) -> (u32, Option<Missing>) {
+    let start = Instant::now();
+    let mut total = 0;
+    while total < LOAD_BYTES {
+        if !permitted() {
+            return (total, Some(Missing::Skipped));
+        }
+        let remaining = Duration::from_secs(8).saturating_sub(start.elapsed());
+        if remaining.is_zero() || receive(remaining).is_err() {
+            return (total, Some(Missing::Instrument));
+        }
+        total += BLOCK_BYTES;
+    }
+    (total, None)
+}
+
 impl Probes {
     pub fn configured(network: &SystemInterface) -> Result<(Self, Support)> {
         let (mut points, support) = destinations(
@@ -190,26 +209,25 @@ impl Probes {
         (dns, connected)
     }
 
-    fn load(&self) -> Result<u32> {
+    fn block(&self, remaining: Duration) -> Result<()> {
         let mut url = self.points[0].clone();
-        url.set_path("v1/load");
+        url.set_path("v1/load/part");
         let body = self
             .client
             .get(url)
-            .timeout(Duration::from_secs(8))
+            .timeout(remaining)
             .send()
-            .and_then(|r| r.error_for_status())
             .map_err(|_| Fault::Unavailable)?;
-        if body.content_length() != Some(u64::from(LOAD_BYTES)) {
+        let size = u64::from(BLOCK_BYTES);
+        if body.status() != reqwest::StatusCode::OK || body.content_length() != Some(size) {
             return Err(Fault::Unavailable);
         }
-        let mut limited = body.take(u64::from(LOAD_BYTES));
-        let n =
-            std::io::copy(&mut limited, &mut std::io::sink()).map_err(|_| Fault::Unavailable)?;
-        if n != u64::from(LOAD_BYTES) {
+        let received = std::io::copy(&mut body.take(size), &mut std::io::sink())
+            .map_err(|_| Fault::Unavailable)?;
+        if received != size {
             return Err(Fault::Unavailable);
         }
-        Ok(n as u32)
+        Ok(())
     }
 }
 
@@ -239,18 +257,19 @@ impl MeasurementSource for Probes {
                 dns,
             )
         });
-        let (load_bytes, load_missing) = if !request.load {
-            (0, None)
-        } else if !self.network.unchanged()
-            || crate::service::detected_sleep(request.suspended_ms, super::power::suspended_ms())
-                != Some(false)
-        {
-            (0, Some(Missing::Skipped))
+        let (load_bytes, load_missing) = if request.load {
+            guarded_load(
+                || {
+                    self.network.unchanged()
+                        && crate::service::detected_sleep(
+                            request.suspended_ms,
+                            super::power::suspended_ms(),
+                        ) == Some(false)
+                },
+                |remaining| self.block(remaining),
+            )
         } else {
-            match self.load() {
-                Ok(bytes) => (bytes, None),
-                Err(_) => (0, Some(Missing::Instrument)),
-            }
+            (0, None)
         };
         Ok(Sample {
             at_ms: request.at_ms,
@@ -269,6 +288,37 @@ impl MeasurementSource for Probes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn permission_is_checked_before_every_block() {
+        use std::cell::Cell;
+        for stop in 0..=8 {
+            let requests = Cell::new(0);
+            let result = guarded_load(
+                || requests.get() < stop,
+                |timeout| {
+                    assert!(timeout <= Duration::from_secs(8));
+                    requests.set(requests.get() + 1);
+                    Ok(())
+                },
+            );
+            assert_eq!(requests.get(), stop);
+            assert_eq!(
+                result,
+                (stop * BLOCK_BYTES, (stop < 8).then_some(Missing::Skipped))
+            );
+        }
+        let mut count = 0;
+        let result = guarded_load(
+            || true,
+            |_| {
+                count += 1;
+                Err(Fault::Unavailable)
+            },
+        );
+        assert_eq!(count, 1);
+        assert_eq!(result, (0, Some(Missing::Instrument)));
+    }
 
     #[test]
     fn separate_lab_points_and_recipient() {

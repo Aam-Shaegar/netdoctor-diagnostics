@@ -10,6 +10,7 @@ pub const BACKGROUND_PERIOD: u64 = 30 * SECOND;
 pub const RING_MS: u64 = 10 * 60 * SECOND;
 pub const MARK_RADIUS: u64 = 60 * SECOND;
 pub const LOAD_BYTES: u32 = 262_144;
+pub const BLOCK_BYTES: u32 = 32_768;
 pub const MAX_LIGHT_BYTES: u64 = 32_000;
 
 pub fn detected_sleep(before: Option<u64>, after: Option<u64>) -> Option<bool> {
@@ -211,7 +212,7 @@ impl Recorder {
             return Err(Fault::Limit);
         }
         self.spent += reserve;
-        let sample = source.measure(RecordObservation {
+        let mut sample = source.measure(RecordObservation {
             at_ms: now,
             gateway: self.settings.gateway,
             load,
@@ -221,9 +222,24 @@ impl Recorder {
         if sample.at_ms != now
             || sample.load_bytes > LOAD_BYTES
             || (!load && (sample.load_bytes > 0 || sample.load_missing.is_some()))
-            || (sample.load_bytes > 0 && sample.load_missing.is_some())
+            || (load
+                && ((sample.load_bytes < LOAD_BYTES) != sample.load_missing.is_some()
+                    || !sample.load_bytes.is_multiple_of(BLOCK_BYTES)))
         {
             return Err(Fault::Invalid);
+        }
+        if detected_sleep(suspended, clock.suspended_ms()) == Some(true) {
+            let skipped = Probe::Absent(Missing::Skipped);
+            sample.gateway = if self.settings.gateway {
+                skipped
+            } else {
+                Probe::Absent(Missing::Denied)
+            };
+            sample.alpha = skipped;
+            sample.beta = skipped;
+            sample.tcp = skipped;
+            sample.dns = skipped;
+            sample.health = [Health::Unknown; 2];
         }
         self.session.current()?.record(sample)?;
         if self.settings.background {

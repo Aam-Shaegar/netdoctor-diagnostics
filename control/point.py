@@ -40,26 +40,34 @@ def create_app() -> FastAPI:
         enforce_https(origin)
         app.add_middleware(CORSMiddleware, allow_origins=[origin], allow_methods=["HEAD"])
     lock = Lock()
-    loads: list[float] = []
+    loads: list[tuple[float, int]] = []
     data = bytes(262_144)
+    part = data[:32_768]
 
     @app.head("/v1/ping", status_code=204)
     def ping() -> Response:
         return Response(status_code=204, headers=status.snapshot(int(time.time())))
 
-    @app.get("/v1/load")
-    def load() -> Response:
-        now = time.monotonic()
+    def transfer(content: bytes) -> Response:
         with lock:
-            loads[:] = [at for at in loads if at + 60 > now]
-            if len(loads) >= 60:
+            now = time.monotonic()
+            loads[:] = [(at, size) for at, size in loads if at + 60 > now]
+            if sum(size for _, size in loads) + len(content) > 60 * len(data):
                 raise HTTPException(429, headers={"Retry-After": "60"})
-            loads.append(now)
+            loads.append((now, len(content)))
         return Response(
-            data,
+            content,
             media_type="application/octet-stream",
             headers={"Cache-Control": "no-store, no-transform"},
         )
+
+    @app.get("/v1/load")
+    def load() -> Response:
+        return transfer(data)
+
+    @app.get("/v1/load/part")
+    def load_part() -> Response:
+        return transfer(part)
 
     @app.post("/internal/v1/witness", status_code=204)
     def witness(event: Update, authorization: str = Header(default="")) -> Response:

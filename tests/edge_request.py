@@ -30,6 +30,7 @@ def main():
         else:
             assert http.head("/v1/ping").status_code == 204
             assert len(http.get("/v1/load").content) == 262144
+            assert len(http.get("/v1/load/part").content) == 32768
             event = {"site": "lab", "alpha": True, "beta": False, "at": int(time.time())}
             assert http.post("/internal/v1/witness", json=event).status_code == 403
             assert http.get("/internal/v1/witness").status_code == 404

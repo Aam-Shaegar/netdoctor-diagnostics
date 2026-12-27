@@ -20,7 +20,7 @@ https://{$ND_HOST} {
     request_body {
         max_size 1KiB
     }
-    @probes path /v1/ping /v1/load
+    @probes path /v1/ping /v1/load /v1/load/part
     @witness {
         path /internal/v1/witness
         method POST

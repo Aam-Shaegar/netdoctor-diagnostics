@@ -16,9 +16,9 @@ def main():
 
     @first.middleware("http")
     async def interrupt(request: Request, call_next):
-        if request.url.path == "/v1/load":
-            attempts.append(1)
-            if len(attempts) == 2:
+        if request.url.path in ("/v1/load", "/v1/load/part"):
+            attempts.append(request.url.path)
+            if len(attempts) == 11:
                 return Response(status_code=503)
         return await call_next(request)
 
@@ -51,8 +51,8 @@ def main():
         assert span["tcp"]["attempts"] >= 3 and not span["tcp"]["missed"]
         assert not call("transfers")
         if attempts:
-            assert len(attempts) == 2
-            assert span["load_bytes"] == 262144 and span["load_failures"] == 1
+            assert attempts == ["/v1/load/part"] * 11
+            assert span["load_bytes"] == 262144 + 2 * 32768 and span["load_failures"] == 1
         else:
             assert span["load_failures"] == 2
             assert span["load_bytes"] == 0

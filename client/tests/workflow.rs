@@ -340,3 +340,72 @@ fn refuse_load_over_budget_before_request() {
     assert_eq!(r.spent, 0);
     assert!(r.session.intervals[0].samples.is_empty());
 }
+
+#[test]
+fn sleep_during_an_attempt_never_counts_as_network_loss() {
+    struct During(Cell<u64>);
+    impl Clock for During {
+        fn mono_ms(&self) -> u64 {
+            20
+        }
+        fn utc_ms(&self) -> u64 {
+            HOUR + 20
+        }
+        fn suspended_ms(&self) -> Option<u64> {
+            Some(self.0.get())
+        }
+    }
+    struct TimedOut<'a>(&'a During);
+    impl MeasurementSource for TimedOut<'_> {
+        fn measure(&mut self, req: RecordObservation) -> Result<Sample> {
+            self.0.0.set(20_000);
+            let mut sample = Source.measure(req)?;
+            sample.alpha = Probe::Timeout;
+            sample.beta = Probe::Timeout;
+            sample.dns = Probe::Timeout;
+            sample.tcp = Probe::Timeout;
+            Ok(sample)
+        }
+    }
+    let mut r = start();
+    let mut links = Link(Medium::Wifi);
+    let time = During(Cell::new(0));
+    r.observe(&time, &mut links, &mut TimedOut(&time)).unwrap();
+    let first = WindowStats::from(&r.session.intervals[0]);
+    assert_eq!(first.alpha.attempts, 0);
+    assert_eq!(first.alpha.missing["skipped"], 1);
+    assert_eq!(first.gateway.missing["denied"], 1);
+    assert_eq!(first.beta.loss, None);
+    assert_eq!(first.dns.missed, 0);
+    assert_eq!(first.tcp.unwrap().loss, None);
+    assert_eq!(first.health, [Health::Unknown; 2]);
+    assert!(r.resumed(&time));
+    r.observe(&time, &mut Link(Medium::Mobile), &mut Source)
+        .unwrap();
+    assert_eq!(r.session.intervals[1].change, Change::Wake);
+    assert_eq!(r.session.intervals[1].link.medium, Medium::Mobile);
+}
+
+#[test]
+fn interrupted_load_counts_only_the_blocks_received() {
+    struct Interrupted;
+    impl MeasurementSource for Interrupted {
+        fn measure(&mut self, req: RecordObservation) -> Result<Sample> {
+            assert!(req.load);
+            let mut sample = Source.measure(req)?;
+            sample.load_bytes = 32768;
+            sample.load_missing = Some(Missing::Skipped);
+            Ok(sample)
+        }
+    }
+    let mut r = start();
+    r.authorize_load().unwrap();
+    let mut links = Link(Medium::Wifi);
+    r.observe(&Time(0), &mut links, &mut Interrupted).unwrap();
+    r.observe(&Time(2000), &mut links, &mut Source).unwrap();
+    assert!(!r.load);
+    let stats = WindowStats::from(&r.session.intervals[0]);
+    assert_eq!(stats.load_bytes, 32768);
+    assert_eq!(stats.load_failures, 1);
+    assert_eq!(r.spent, 2 * MAX_LIGHT_BYTES + u64::from(LOAD_BYTES));
+}

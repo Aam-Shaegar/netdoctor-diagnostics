@@ -44,3 +44,23 @@ async def test_minimal_payload_and_invalid_observer(monkeypatch):
         assert len(load.content) == 262_144
         payload = {"site": "test", "at": int(time.time()), "alpha": True, "beta": False}
         assert (await client.post("/internal/v1/witness", json=payload)).status_code == 403
+
+
+@pytest.mark.anyio
+async def test_partial_load_shares_budget_with_previous_clients(monkeypatch):
+    monkeypatch.delenv("ND_WITNESS_FILE", raising=False)
+    transport = httpx.ASGITransport(app=create_app())
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        for _ in range(59):
+            assert (await client.get("/v1/load")).status_code == 200
+        first = await client.get("/v1/load/part")
+        assert first.status_code == 200
+        assert first.headers["cache-control"] == "no-store, no-transform"
+        assert len(first.content) == 32768
+        assert (await client.get("/v1/load")).status_code == 429
+        for _ in range(7):
+            assert len((await client.get("/v1/load/part")).content) == 32768
+        blocked = await client.get("/v1/load/part")
+        assert blocked.status_code == 429
+        assert blocked.headers["retry-after"] == "60"
+        assert (await client.head("/v1/ping")).status_code == 204
