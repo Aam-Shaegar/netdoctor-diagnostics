@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { useTask, time, type API } from "./api";
 import { Problem } from "./common";
 import type { Ticket, Received } from "./Cases";
@@ -189,7 +190,9 @@ export function Outcome({ ticket, reports, api, saved }: Props) {
           <input type="checkbox" name="visit" /> Был выезд специалиста
         </label>
         <details className="wide">
-          <summary>Дополнительные расходы</summary>
+          <summary>
+            Дополнительные расходы <ChevronDown />
+          </summary>
           <div className="grid-form">
             <label>
               Инфраструктура, мин. ден. ед.

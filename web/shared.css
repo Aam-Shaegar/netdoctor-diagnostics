@@ -355,10 +355,10 @@ summary::-webkit-details-marker {
 summary:hover {
   color: var(--teal);
 }
-summary svg:last-child:not(:first-child) {
+summary .lucide-chevron-down {
   margin-left: auto;
 }
-details[open] summary svg:last-child:not(:first-child) {
+details[open] > summary .lucide-chevron-down {
   transform: rotate(180deg);
 }
 details p {

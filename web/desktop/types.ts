@@ -26,7 +26,7 @@ export const reasons = {
   unsupported: "Недоступно на устройстве",
   no_route: "Нет маршрута",
   instrument: "Нет данных от измерителя",
-  skipped: "Пропущено",
+  skipped: "Нет замера",
   budget: "Лимит трафика",
 };
 export type Medium = keyof typeof channels;

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -18,6 +19,8 @@ const launch = () =>
     stdio: ["pipe", "pipe", "inherit"],
   });
 const app = launch();
+const finished = once(app, "close");
+const firstMeasurement = Promise.withResolvers();
 const lines = createInterface({ input: app.stdout })[Symbol.asyncIterator]();
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const context = await browser.newContext({
@@ -56,6 +59,8 @@ await page.route("**/*", (route) => {
 });
 await page.exposeFunction("localRequest", async (input) => {
   const call = last.then(async () => {
+    if (input.op === "state" && commands.includes("begin"))
+      await firstMeasurement.promise;
     commands.push(input.op);
     app.stdin.write(JSON.stringify(input) + "\n");
     const line = await lines.next();
@@ -97,8 +102,42 @@ try {
   await page.getByText(/19 из 180/).waitFor();
   await page.getByText("Правила · rules.v3").waitFor();
   await page.getByText(/Совместные пропуски.*10%/).waitFor();
+  const jump = button("К отметке 01:25");
+  assert.equal(await jump.count(), 1);
+  await jump.focus();
+  await page.keyboard.press("Enter");
+  const sample = page.getByRole("slider", { name: "Время попытки" });
+  assert.equal(await sample.inputValue(), "85");
+  assert.match(
+    await sample.getAttribute("aria-valuetext"),
+    /01:25.*Шлюз.*Нет ответа.*TCP.*Нет замера/,
+  );
+  assert.match(
+    await page.locator(".readings").textContent(),
+    /Узел A · Нет ответа/,
+  );
+  assert.match(await page.locator(".legend").textContent(), /Тайм-аут/);
+  assert.match(
+    await page.locator(".readings").textContent(),
+    /Имя DNS · 20 мс/,
+  );
+  assert.equal(await page.locator(".timeline > svg > circle").count(), 1);
+  const primary = page.getByText("Первичная оценка");
+  await primary.focus();
+  await page.keyboard.press("Enter");
+  await page.getByText(/Сравните с кабелем/).waitFor();
+  await page.keyboard.press("Enter");
+  assert.doesNotMatch(await page.locator(".legend").textContent(), /TCP/);
+  await page.getByRole("heading", { name: "Хронология" }).click();
   await screenshot("episode");
   await page.getByRole("combobox", { name: "Интервал" }).selectOption("1");
+  assert.equal(await jump.count(), 0);
+  assert.equal(await sample.inputValue(), "179");
+  assert.equal(await page.locator(".timeline > svg > circle").count(), 4);
+  assert.doesNotMatch(
+    await page.locator(".readings").textContent(),
+    /Нет ответа/,
+  );
   await click("Открыть отчёт");
   await heading("Предпросмотр отчёта");
   await page.getByText("Посмотреть точный состав отчёта").click();
@@ -117,13 +156,39 @@ try {
   await click("Начать проверку");
   await heading("Проверяем связь");
   await page.getByText("TCP к узлу A").first().waitFor();
-  const ticks = await page.locator(".timeline > svg text").allTextContents();
-  assert.equal(new Set(ticks).size, ticks.length);
-  assert.ok((await page.locator(".timeline > svg circle").count()) >= 1);
+  await page.getByText("В этом интервале пока нет попыток").waitFor();
+  assert.equal(await page.locator(".timeline > svg").count(), 0);
+  firstMeasurement.resolve();
+  await sample.waitFor();
+  const plot = await page.locator(".timeline").evaluate((panel) => {
+    const readings = Array.from(
+      panel.querySelectorAll(".readings span"),
+      (element) => element.textContent,
+    );
+    return {
+      readings,
+      markers: panel.querySelectorAll(":scope > svg > circle").length,
+      ticks: Array.from(
+        panel.querySelectorAll(":scope > svg text"),
+        (element) => element.textContent,
+      ),
+    };
+  });
+  assert.equal(plot.readings.length, 5);
+  assert.equal(plot.readings[0], "Шлюз · Нет разрешения");
+  assert.equal(
+    plot.markers,
+    plot.readings.filter((text) => /\d+ мс$/.test(text)).length,
+  );
+  assert.ok(plot.ticks.length >= 5);
+  assert.equal(new Set(plot.ticks).size, plot.ticks.length);
   await screenshot("live");
   await button("Сейчас зависло").focus();
   await page.keyboard.press("Enter");
   await page.getByText(/Отметка сохранена/).waitFor();
+  await page.getByRole("button", { name: /^К отметке / }).click();
+  await click("К текущему замеру");
+  assert.equal(await button("К текущему замеру").count(), 0);
   await click("Пауза");
   await heading("Пауза");
   assert.ok(await button("Сейчас зависло").isDisabled());
@@ -184,7 +249,11 @@ try {
     "commands, 0 web requests outside app",
   );
 } finally {
-  app.stdin.end();
+  firstMeasurement.resolve();
   await browser.close();
+  await last;
+  app.stdin.end();
+  const [code] = await finished;
   await rm(database, { recursive: true, force: true });
+  assert.equal(code, 0);
 }

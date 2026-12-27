@@ -304,6 +304,10 @@
 .advice details {
   border-color: #b4dacf;
 }
+.advice details + small {
+  display: block;
+  margin-top: 12px;
+}
 .stats h3 {
   margin: 24px 0 7px;
 }
@@ -318,6 +322,31 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
+}
+.bookmarks {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-right: auto;
+}
+.bookmarks button {
+  color: #85400e;
+  background: #fff3e7;
+  font-size: 13px;
+  font-weight: 560;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+}
+.bookmarks button[aria-pressed="true"],
+.bookmarks button:hover {
+  border-color: #c5672a;
+}
+.bookmarks svg.lucide {
+  height: 15px;
+  width: 15px;
 }
 .timeline > svg {
   width: 100%;

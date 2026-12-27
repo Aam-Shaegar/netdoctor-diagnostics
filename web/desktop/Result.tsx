@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { ArrowRight, FileText, Radio, RefreshCw } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronDown,
+  FileText,
+  Radio,
+  RefreshCw,
+} from "lucide-react";
 import { Share } from "./Sharing";
 import { Timeline } from "./Timeline";
 import {
@@ -37,7 +43,7 @@ export function Details({ stats }: { stats: Stats[] }) {
               <thead>
                 <tr>
                   <th>Проверка</th>
-                  <th>Пропуски</th>
+                  <th>Нет ответа</th>
                   <th>Медиана</th>
                   <th>p95</th>
                   <th>Разброс</th>
@@ -183,7 +189,9 @@ export function Result({
         </p>
         {refined && (
           <details>
-            <summary>Первичная оценка</summary>
+            <summary>
+              Первичная оценка <ChevronDown />
+            </summary>
             <p>
               {message[first.evidence]} {actions[first.action]}
             </p>

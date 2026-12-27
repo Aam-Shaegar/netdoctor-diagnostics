@@ -1,4 +1,11 @@
-import { CirclePause, CirclePlay, Flag, Square, Zap } from "lucide-react";
+import {
+  ChevronDown,
+  CirclePause,
+  CirclePlay,
+  Flag,
+  Square,
+  Zap,
+} from "lucide-react";
 import {
   channels,
   elapsed,
@@ -146,6 +153,7 @@ export function Live({
               <summary>
                 <Zap />
                 Проверка под нагрузкой
+                <ChevronDown />
               </summary>
               <p>
                 Один дополнительный запрос на 256 КиБ. При смене сети

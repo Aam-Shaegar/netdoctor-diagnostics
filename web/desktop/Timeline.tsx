@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ChevronDown, Flag } from "lucide-react";
 import {
   channels,
   changes,
@@ -23,8 +24,13 @@ export function Timeline({
 }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [focus, setFocus] = useState<number | null>(null);
-  const i = selected ?? (live ? spans.length - 1 : 0);
-  const segment = spans[i] ?? spans[0];
+  const i =
+    selected !== null && spans[selected]
+      ? selected
+      : live
+        ? spans.length - 1
+        : 0;
+  const segment = spans[i];
   const samples = segment.samples;
   const start = segment.start_ms;
   const end = Math.max(
@@ -47,10 +53,51 @@ export function Timeline({
   const focused = samples.findIndex((sample) => sample.at_ms === focus);
   const position = focused < 0 ? samples.length - 1 : focused;
   const item = samples[position];
+  const bookmarks = (samples.length ? segment.marks_ms : []).map((mark) => {
+    let nearest: number | null = null;
+    for (const { at_ms } of samples) {
+      const gap = Math.abs(at_ms - mark);
+      if (gap <= 60000 && (nearest === null || gap < Math.abs(nearest - mark)))
+        nearest = at_ms;
+    }
+    return { mark, nearest };
+  });
   return (
     <section className="panel timeline">
       <header>
         <h2>Хронология</h2>
+        {(bookmarks.length > 0 ||
+          (live && (focus !== null || selected !== null))) && (
+          <div className="bookmarks">
+            {bookmarks.map(({ mark, nearest }) =>
+              nearest === null ? (
+                <small key={mark}>
+                  Отметка {elapsed(mark)} · нет замеров рядом
+                </small>
+              ) : (
+                <button
+                  key={mark}
+                  type="button"
+                  aria-pressed={focus === nearest}
+                  onClick={() => setFocus(focus === nearest ? null : nearest)}
+                >
+                  <Flag aria-hidden="true" />К отметке {elapsed(mark)}
+                </button>
+              ),
+            )}
+            {live && (focus !== null || selected !== null) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFocus(null);
+                  setSelected(null);
+                }}
+              >
+                К текущему замеру
+              </button>
+            )}
+          </div>
+        )}
         {spans.length > 1 && (
           <select
             aria-label="Интервал"
@@ -78,25 +125,30 @@ export function Timeline({
       ) : (
         <>
           <div className="legend">
-            {signalNames.map((name, n) => (
-              <span key={name}>
-                <svg width="20" height="10" aria-hidden="true">
-                  <line
-                    x1="0"
-                    x2="20"
-                    y1="6"
-                    y2="6"
-                    stroke={hues[n]}
-                    strokeWidth={3}
-                    strokeDasharray={dashes[n]}
-                  />
-                </svg>{" "}
-                {signals[name]}
-              </span>
-            ))}
+            {signalNames.map(
+              (name, n) =>
+                samples.some(
+                  (s) => s[name] === "timeout" || latency(s[name]) !== null,
+                ) && (
+                  <span key={name}>
+                    <svg width="20" height="10" aria-hidden="true">
+                      <line
+                        x1="0"
+                        x2="20"
+                        y1="6"
+                        y2="6"
+                        stroke={hues[n]}
+                        strokeWidth={3}
+                        strokeDasharray={dashes[n]}
+                      />
+                    </svg>{" "}
+                    {signals[name]}
+                  </span>
+                ),
+            )}
             <span>
-              <i className="outage" />
-              Пропуск
+              <i className="outage" aria-hidden="true" />
+              Тайм-аут
             </span>
           </div>
           <svg
@@ -123,7 +175,7 @@ export function Timeline({
                 key={t}
                 x={x(start + (end - start) * t)}
                 y={167}
-                textAnchor="middle"
+                textAnchor={t === 1 && end >= 3600000 ? "end" : "middle"}
               >
                 {elapsed(start + (end - start) * t)}
               </text>
@@ -214,7 +266,15 @@ export function Timeline({
             min={0}
             max={samples.length - 1}
             value={position}
-            aria-valuetext={item && elapsed(item.at_ms)}
+            aria-valuetext={
+              item &&
+              [
+                elapsed(item.at_ms),
+                ...signalNames.map(
+                  (k) => signals[k] + " · " + reading(item[k]),
+                ),
+              ].join(", ")
+            }
             onChange={(e) => setFocus(samples[+e.target.value]?.at_ms ?? null)}
           />
           {item && (
@@ -230,7 +290,7 @@ export function Timeline({
           <details>
             <summary>
               Все попытки ({samples.length}) · отметки (
-              {segment.marks_ms.length})
+              {segment.marks_ms.length}) <ChevronDown />
             </summary>
             <div className="table-scroll">
               <table>

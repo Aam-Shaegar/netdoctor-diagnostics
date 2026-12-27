@@ -33,6 +33,17 @@
         ?.textContent.includes("По кабелю связь стабильна") &&
       document.querySelector(".stats")?.textContent.includes("19 из 180"),
   );
+  const jump = document.querySelector(".bookmarks button");
+  if (!jump?.textContent.includes("01:25")) throw Error("Нет отметки");
+  jump.click();
+  await wait(() => {
+    const text = document.querySelector(".readings")?.textContent;
+    return (
+      text?.includes("01:25") &&
+      text.includes("Шлюз · Нет ответа") &&
+      text.includes("TCP к узлу A · Нет замера")
+    );
+  });
   return invoke("observed", { result: "example" });
 })().catch(() =>
   window.__TAURI_INTERNALS__.invoke("observed", { result: "failed" }),
