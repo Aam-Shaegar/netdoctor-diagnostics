@@ -68,6 +68,11 @@ class Database:
 
     def ready(self) -> bool:
         with self.pool.connection() as conn:
+            writable = conn.execute(
+                "SELECT NOT pg_is_in_recovery() AND current_setting('transaction_read_only') = 'off'"
+            ).fetchone()
+            if not writable or not writable[0]:
+                return False
             known: dict[str, str] = dict(conn.execute("SELECT name,digest FROM schema_versions"))
             root = Path(__file__).with_name("migrations")
             return bool(known) and known == {

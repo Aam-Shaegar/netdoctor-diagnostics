@@ -12,13 +12,21 @@ import pyotp
 import pytest
 from cryptography.fernet import Fernet
 from psycopg import sql
-from psycopg.conninfo import make_conninfo
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from server.adapters import Vault
 from server.app import create
 from server.database import migrate
 from server.domain import Role
 from server.manage import onboard
+
+
+def restricted(dsn, role="nd_api"):
+    if not os.getenv("ND_TEST_GROUPS"):
+        return dsn
+    assert role in {"nd_api", "nd_delivery"}
+    options = conninfo_to_dict(dsn).get("options", "")
+    return make_conninfo(dsn, options=options + " -c role=" + role)
 
 
 @contextmanager
@@ -33,6 +41,14 @@ def isolated(dsn, through=None):
             active = make_conninfo(dsn, options=f"-c search_path={name}")
             assert migrate(active, through)
             assert not migrate(active, through)
+            if through is None and (expected := os.getenv("ND_TEST_GROUPS")):
+                if not expected.startswith("/tmp/nd-pg-") or conn.info.host != expected:
+                    raise RuntimeError("Права меняются только во временном кластере тестов")
+                with psycopg.connect(active) as owner:
+                    owner.execute((Path(__file__).parents[1] / "deploy/roles.sql").read_text())
+                    owner.execute(
+                        sql.SQL("GRANT USAGE ON SCHEMA {} TO nd_api, nd_delivery").format(schema)
+                    )
             yield active
         finally:
             conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
@@ -158,7 +174,7 @@ class Harness:
 @pytest.fixture
 async def api(database, tmp_path):
     harness = Harness(database, tmp_path)
-    app = create(database, harness.key, lambda: harness.now)
+    app = create(restricted(database), harness.key, lambda: harness.now)
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(

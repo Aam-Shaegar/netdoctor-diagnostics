@@ -123,7 +123,7 @@ def create(
     @app.get("/health/ready")
     def ready() -> dict[str, Any]:
         if not database.ready():
-            raise Rejected(503, "migration_required")
+            raise Rejected(503, "database_not_ready")
         return {"ready": True, "schema": "diagnose.v1"}
 
     app.include_router(routes(service, fingerprint))

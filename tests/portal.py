@@ -8,7 +8,7 @@ import httpx
 import psycopg
 
 from server.app import create
-from tests.api_helpers import Harness, isolated
+from tests.api_helpers import Harness, isolated, restricted
 from tests.live import binary, issue, serve
 from tests.test_accounting import impair
 
@@ -52,7 +52,7 @@ def main():
                 "UPDATE organizations SET minute_minor=350,visit_minor=5000,monthly_cap=75,line_minor=125"
             )
         with (
-            serve(create(dsn, api.key, lambda: api.now), 0) as port,
+            serve(create(restricted(dsn), api.key, lambda: api.now), 0) as port,
             httpx.Client(base_url=f"http://127.0.0.1:{port}/api/v1/", trust_env=False) as http,
         ):
             seed(http, api)

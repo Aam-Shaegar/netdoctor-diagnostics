@@ -12,7 +12,7 @@ from common.publication import Publication
 from control.point import create_app
 from release.catalog import publish
 from server.app import create
-from tests.api_helpers import isolated
+from tests.api_helpers import isolated, restricted
 from tests.live import serve
 
 
@@ -43,7 +43,9 @@ def main():
     ):
         publication = fixture(Path(work))
         origin = f"http://127.0.0.1:{port}"
-        application = create(dsn, Fernet.generate_key(), web_point=origin, publication=publication)
+        application = create(
+            restricted(dsn), Fernet.generate_key(), web_point=origin, publication=publication
+        )
         with serve(application, 0) as web:
             config = {
                 "url": f"http://127.0.0.1:{web}/install/",

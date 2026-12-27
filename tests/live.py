@@ -16,7 +16,7 @@ from server.app import create
 from server.database import Database
 from server.partner import PartnerHTTP
 from server.service.dispatch import Dispatcher
-from tests.api_helpers import Harness, isolated
+from tests.api_helpers import Harness, isolated, restricted
 from tests.partner_fixture import Receiver
 
 
@@ -102,7 +102,7 @@ def issue(http, case):
 
 
 def run(api, work, config):
-    app = create(api.dsn, api.key, partners=config)
+    app = create(restricted(api.dsn), api.key, partners=config)
     lost = []
 
     @app.middleware("http")
@@ -174,7 +174,7 @@ def main():
         with serve(target.app, 0) as port:
             config = target.configure(dsn, port)
             run(api, work, config)
-            db = Database(dsn)
+            db = Database(restricted(dsn, "nd_delivery"))
             db.start()
             try:
                 worker = Dispatcher(db, PartnerHTTP.load(config))

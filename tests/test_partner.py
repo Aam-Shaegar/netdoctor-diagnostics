@@ -8,7 +8,7 @@ from server.app import create
 from server.database import Database
 from server.partner import Endpoint, PartnerHTTP
 from server.service.dispatch import Dispatcher
-from tests.api_helpers import Harness
+from tests.api_helpers import Harness, restricted
 from tests.live import serve
 from tests.partner_fixture import Receiver
 
@@ -27,13 +27,13 @@ def test_reject_unsafe_partner_configuration():
 def test_import_order_recovery_and_reconcile(tmp_path, database):
     api = Harness(database, tmp_path)
     receiver = Receiver(tmp_path)
-    db = Database(database)
+    db = Database(restricted(database, "nd_delivery"))
     db.start()
     try:
         with serve(receiver.app, 0) as port:
             config = receiver.configure(database, port)
             worker = Dispatcher(db, PartnerHTTP.load(config), lambda: api.now)
-            app = create(database, api.key, lambda: api.now, config)
+            app = create(restricted(database), api.key, lambda: api.now, config)
             with (
                 serve(app, 0) as server,
                 httpx.Client(
