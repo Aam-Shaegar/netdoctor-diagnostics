@@ -9,6 +9,7 @@ from pydantic import UUID4
 from ..domain import Case, Receipt, Rejected, Unsealed
 from ..schemas import Credentials, Envelope, LinkRequest, NewCase
 from ..service import Service
+from .responses import CaseDetail, IssuedLink, SessionInfo
 
 
 def bearer(
@@ -28,7 +29,7 @@ IdempotencyKey = Annotated[UUID4, Header(alias="Idempotency-Key")]
 def routes(service: Service, fingerprint: Callable[[dict[str, Any]], bytes]) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
 
-    @router.post("/sessions", status_code=201)
+    @router.post("/sessions", status_code=201, response_model=SessionInfo)
     def login(value: Credentials) -> dict[str, Any]:
         return service.login(value.organization, value.login, value.credential, value.otp)
 
@@ -45,11 +46,11 @@ def routes(service: Service, fingerprint: Callable[[dict[str, Any]], bytes]) -> 
     def cases(token: Token) -> list[Case]:
         return service.cases(token)
 
-    @router.get("/cases/{case_id}")
+    @router.get("/cases/{case_id}", response_model=CaseDetail, response_model_exclude_unset=True)
     def detail(case_id: UUID, token: Token) -> dict[str, Any]:
         return service.detail(token, case_id)
 
-    @router.post("/report-links", status_code=201)
+    @router.post("/report-links", status_code=201, response_model=IssuedLink)
     def issue(value: LinkRequest, token: Token) -> dict[str, Any]:
         return service.issue(token, value.case_id, value.seconds)
 

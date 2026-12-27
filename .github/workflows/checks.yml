@@ -25,6 +25,7 @@ jobs:
       - run: cargo test --locked
       - run: python3 -m pip install -r requirements-dev.txt
       - run: python3 tools/style.py
+      - run: python3 -m tools.documentation
       - run: python3 -m tests.compose_check
       - run: ruff format --check . && ruff check .
       - run: npm ci && npm run check
@@ -35,7 +36,7 @@ jobs:
       - run: python3 -m tests.measurements
       - run: python3 -m pip install -r ml/requirements.txt
       - run: python3 -m mypy control server ml common release deploy --ignore-missing-imports
-      - run: python3 -m tools.openapi
+      - run: python3 -m tools.openapi --history
       - run: python3 -m tests.local_lab
       - run: python3 -m tests.postgres
       - run: python3 -m tests.recovery

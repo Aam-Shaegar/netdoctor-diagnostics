@@ -8,6 +8,7 @@ from ..domain import Case
 from ..schemas import Body
 from ..service.dispatch import Integration
 from . import Token
+from .responses import DeliveryStatus
 
 
 class ImportRequest(Body):
@@ -21,7 +22,7 @@ def routes(service: Integration) -> APIRouter:
     def import_case(value: ImportRequest, token: Token) -> Case:
         return service.import_case(token, value.reference)
 
-    @router.get("")
+    @router.get("", response_model=DeliveryStatus)
     def status(token: Token) -> dict[str, Any]:
         return service.status(token)
 

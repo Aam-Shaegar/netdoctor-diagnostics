@@ -9,7 +9,7 @@ import psycopg
 import psycopg_pool
 from cryptography.fernet import InvalidToken
 from fastapi import FastAPI, Request, Response
-from fastapi.exceptions import RequestValidationError
+from fastapi.exceptions import RequestValidationError, ResponseValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
@@ -34,6 +34,7 @@ from .transport.dispatch import routes as dispatch_routes
 from .transport.install import origin
 from .transport.install import routes as install_routes
 from .transport.operations import routes as operations_routes
+from .transport.responses import Problem
 
 MAX_BYTES = 131_072
 DEPENDENCY_ERRORS = (
@@ -69,7 +70,12 @@ def create(
             await run_in_threadpool(database.close)
 
     app = FastAPI(
-        title="NetDoctor", version="1.0.0", docs_url=None, redoc_url=None, lifespan=lifespan
+        title="NetDoctor",
+        version="1.0.0",
+        docs_url=None,
+        redoc_url=None,
+        lifespan=lifespan,
+        responses={422: {"model": Problem}, 500: {"model": Problem}, 503: {"model": Problem}},
     )
 
     @app.exception_handler(Rejected)
@@ -79,6 +85,10 @@ def create(
     @app.exception_handler(RequestValidationError)
     async def invalid(_: Request, exc: RequestValidationError) -> Response:
         return error("invalid_input", 422)
+
+    @app.exception_handler(ResponseValidationError)
+    async def invalid_output(_: Request, exc: ResponseValidationError) -> Response:
+        return error("invalid_output", 500)
 
     @app.middleware("http")
     async def protect(request: Request, call_next: RequestResponseEndpoint) -> Response:
