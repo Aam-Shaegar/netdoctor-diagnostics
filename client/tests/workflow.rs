@@ -410,3 +410,31 @@ fn interrupted_load_counts_only_the_blocks_received() {
     assert_eq!(stats.load_failures, 1);
     assert_eq!(r.spent, 2 * MAX_LIGHT_BYTES + u64::from(LOAD_BYTES));
 }
+
+#[test]
+fn a_comparison_cannot_skip_a_resume_or_an_unrelated_route() {
+    let mut session = replay_e8(0).unwrap();
+    let mut crossed = session.intervals[1].clone();
+    crossed.samples.clear();
+    crossed.end_ms = Some(crossed.start_ms);
+    crossed.change = Change::Wake;
+    session.intervals.insert(1, crossed);
+    let result = explain(&session).summary;
+    assert_eq!(result.first.cause, Some(Cause::Wireless));
+    assert_ne!(result.refined.unwrap().evidence, Evidence::CableStable);
+    session.intervals[1].change = Change::Resume;
+    assert_ne!(
+        explain(&session).summary.refined.unwrap().cause,
+        Some(Cause::Wireless)
+    );
+    session.intervals[1].change = Change::Route;
+    assert_eq!(
+        explain(&session).summary.refined.unwrap().evidence,
+        Evidence::CableStable
+    );
+    session.intervals[1].link.medium = Medium::Mobile;
+    assert_ne!(
+        explain(&session).summary.refined.unwrap().evidence,
+        Evidence::CableStable
+    );
+}

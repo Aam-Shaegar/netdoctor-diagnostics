@@ -1,4 +1,7 @@
-use super::{Change, Health, Interval, Medium, Missing, Probe, Sample};
+use super::{
+    Change, HEALTH_TTL_MS, Health, Interval, MAX_CONTIGUOUS_MS, Medium, Missing, Probe, SLOW_MS,
+    Sample,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -83,6 +86,33 @@ fn zero(value: &u32) -> bool {
     *value == 0
 }
 
+fn health_during(interval: &Interval) -> [Health; 2] {
+    let at = match interval.marks_ms.last() {
+        Some(mark) => interval
+            .samples
+            .iter()
+            .rev()
+            .find(|s| s.at_ms <= *mark)
+            .filter(|s| mark - s.at_ms < HEALTH_TTL_MS),
+        None => interval.samples.last(),
+    };
+    let mut health = at.map_or([Health::Unknown; 2], |s| s.health);
+    for sample in &interval.samples {
+        for (i, probe) in [sample.alpha, sample.beta].into_iter().enumerate() {
+            if matches!(probe, Probe::Timeout | Probe::Absent(Missing::Instrument))
+                || matches!(probe, Probe::Hit(ms) if ms > SLOW_MS)
+            {
+                health[i] = match (health[i], sample.health[i]) {
+                    (Health::Down, _) | (_, Health::Down) => Health::Down,
+                    (Health::Unknown, _) | (_, Health::Unknown) => Health::Unknown,
+                    _ => Health::Up,
+                };
+            }
+        }
+    }
+    health
+}
+
 impl From<&Interval> for WindowStats {
     fn from(interval: &Interval) -> Self {
         let samples = &interval.samples;
@@ -97,7 +127,17 @@ impl From<&Interval> for WindowStats {
             }
         }
         let deviation_ms = samples.windows(12).find_map(|window| {
-            let normal = series(&window[..9], |s| s.alpha).median_ms?;
+            if window
+                .windows(2)
+                .any(|p| p[1].at_ms.saturating_sub(p[0].at_ms) > MAX_CONTIGUOUS_MS)
+            {
+                return None;
+            }
+            let baseline = series(&window[..9], |s| s.alpha);
+            if baseline.attempts - baseline.missed < 5 {
+                return None;
+            }
+            let normal = baseline.median_ms?;
             window[9..]
                 .iter()
                 .all(|s| match s.alpha {
@@ -107,10 +147,6 @@ impl From<&Interval> for WindowStats {
                 })
                 .then_some(window[9].at_ms)
         });
-        let health_at = match interval.marks_ms.last() {
-            Some(at) => samples.iter().rev().find(|s| s.at_ms <= *at),
-            None => samples.last(),
-        };
         Self {
             start_ms: interval.start_ms,
             duration_ms: interval.end_ms.unwrap_or_else(|| interval.latest()) - interval.start_ms,
@@ -126,7 +162,7 @@ impl From<&Interval> for WindowStats {
             dns: series(samples, |s| s.dns),
             tcp: Some(series(samples, |s| s.tcp)),
             load_failures: samples.iter().filter(|s| s.load_missing.is_some()).count() as u32,
-            health: health_at.map_or([Health::Unknown; 2], |s| s.health),
+            health: health_during(interval),
             simultaneous: (comparable > 0).then(|| f64::from(shared) / f64::from(comparable)),
             load_bytes: samples.iter().map(|s| u64::from(s.load_bytes)).sum(),
             deviation_ms,

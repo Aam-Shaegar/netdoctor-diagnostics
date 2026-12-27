@@ -45,6 +45,19 @@ pub struct ExplainEpisode<'a> {
     pub recommendations: bool,
 }
 
+fn comparison(intervals: &[WindowStats]) -> Option<&WindowStats> {
+    let (last, earlier) = intervals.split_last()?;
+    let (prior, previous) = earlier.split_last()?;
+    match last.change {
+        Change::Cable if prior.change == Change::Route && prior.medium == Medium::Ethernet => {
+            previous.last().filter(|w| w.medium == Medium::Wifi)
+        }
+        Change::Cable => (prior.medium == Medium::Wifi).then_some(prior),
+        Change::Near | Change::Retest | Change::AfterFix => Some(prior),
+        Change::Wake | Change::Resume | Change::Route | Change::Start => None,
+    }
+}
+
 impl ExplainEpisode<'_> {
     fn assess(
         &self,
@@ -102,12 +115,8 @@ impl ExplainEpisode<'_> {
         let mut predictions = vec![estimate];
         let refined = if intervals.len() > 1 {
             let last = intervals.last().ok_or(Fault::Invalid)?;
-            let previous = intervals[..intervals.len() - 1]
-                .iter()
-                .rev()
-                .find(|i| i.medium == Medium::Wifi && i.gateway.attempts > 0)
-                .unwrap_or(first);
-            let (advice, prediction) = self.assess(last, Some(previous), session.can_diagnose());
+            let (advice, prediction) =
+                self.assess(last, comparison(&intervals), session.can_diagnose());
             predictions.push(prediction);
             Some(advice)
         } else {

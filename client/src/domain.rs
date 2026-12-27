@@ -12,7 +12,10 @@ pub const SECOND: u64 = 1_000;
 pub const HOUR: u64 = 3_600 * SECOND;
 pub const LOCAL_TTL: u64 = 24 * HOUR;
 pub const PROFILE_SCHEMA: u32 = 3;
-pub const RULESET: &str = "rules.v3";
+pub const RULESET: &str = "rules.v4";
+pub const MAX_CONTIGUOUS_MS: u64 = 45 * SECOND;
+pub const HEALTH_TTL_MS: u64 = 45 * SECOND;
+pub const SLOW_MS: u32 = 250;
 pub const CONFIDENCE_THRESHOLD: f32 = 0.90;
 pub const FEATURE_SCHEMA: &str = "diagnose.v1";
 

@@ -189,7 +189,15 @@ export function Timeline({
                     y={24}
                     width={Math.min(
                       750 - x(s.at_ms) + 1,
-                      Math.max(3, 720 / samples.length),
+                      Math.max(
+                        1,
+                        x(
+                          Math.min(
+                            samples[n + 1]?.at_ms ?? end,
+                            s.at_ms + 30_000,
+                          ),
+                        ) - x(s.at_ms),
+                      ),
                     )}
                     height={121}
                     fill="#fee2cd"
@@ -206,7 +214,7 @@ export function Timeline({
                   continue;
                 }
                 const joined =
-                  previous !== null && s.at_ms - previous <= 65_000;
+                  previous !== null && s.at_ms - previous <= 45_000;
                 d += (joined ? "L" : "M") + x(s.at_ms) + "," + y(ms) + " ";
                 previous = s.at_ms;
               }

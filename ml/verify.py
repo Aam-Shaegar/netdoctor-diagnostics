@@ -72,13 +72,27 @@ def verify(
             / manifest["variants"][name]["temperature"]
         )
         scores = np.asarray(row["p"])
+        if (
+            scores.shape != (len(CLASSES),)
+            or not np.isfinite(scores).all()
+            or not np.isfinite(expected).all()
+            or not np.isclose(scores.sum(), 1.0, atol=TOLERANCE, rtol=0.0)
+            or (scores < 0).any()
+            or (scores > 1).any()
+        ):
+            raise ValueError("Недопустимый вектор вероятностей")
         delta = max(delta, float(abs(expected - scores).max()))
         if delta > TOLERANCE or scores.argmax() != expected.argmax():
             raise ValueError(f"Расхождение Rust и Python {delta}")
-    if outputs[1]["rules"]["action"] != "move_near" or outputs[1]["rules"]["cause"] != "wireless":
-        raise ValueError("Неверное действие в E8")
+    for index, action in enumerate(("compare", "move_near")):
+        decision = outputs[index]["rules"]
+        if decision["action"] != action or decision["cause"] != "wireless":
+            raise ValueError("Неверное действие в E8")
+    if len({r["ruleset"] for r in outputs}) != 1:
+        raise ValueError("Во время оценки изменились правила")
     summary: Row = {
         "origin": manifest["origin"],
+        "ruleset": outputs[0]["ruleset"],
         "set": "independent_simulation" if stress_seed is not None else "fixed",
         "data_seed": stress_seed if stress_seed is not None else manifest["seed"],
         "input_sha256": data_digest(test),

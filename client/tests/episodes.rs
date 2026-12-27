@@ -202,3 +202,77 @@ fn isolated_target_needs_a_healthy_reference_and_repetition() {
     window.beta = window.alpha.clone();
     assert_ne!(diagnose(&window, None).cause, Some(Cause::Beyond));
 }
+
+#[test]
+fn past_outage_is_not_reclassified_after_an_observer_recovers() {
+    let mut session = replay_e8(0).unwrap();
+    let interval = &mut session.intervals[1];
+    for s in &mut interval.samples[10..30] {
+        s.alpha = Probe::Timeout;
+        s.beta = Probe::Timeout;
+        s.health = [Health::Down, Health::Unknown];
+    }
+    let report = WindowStats::from(&*interval);
+    assert_eq!(report.health, [Health::Down, Health::Unknown]);
+    assert_eq!(report.alpha.missed, 20);
+    assert_eq!(diagnose(&report, None).evidence, Evidence::InstrumentDown);
+    for s in &mut interval.samples[10..30] {
+        s.health = [Health::Unknown; 2];
+    }
+    assert_eq!(diagnose(&WindowStats::from(&*interval), None).cause, None);
+}
+
+#[test]
+fn old_status_before_a_mark_is_not_current() {
+    let mut session = replay_e8(0).unwrap();
+    let interval = &mut session.intervals[0];
+    interval.samples.truncate(20);
+    assert_eq!(WindowStats::from(&*interval).health, [Health::Unknown; 2]);
+}
+
+#[test]
+fn isolated_windows_and_a_single_reply_do_not_define_a_baseline() {
+    let mut session = replay_e8(0).unwrap();
+    let interval = &mut session.intervals[0];
+    interval.samples.drain(0..69);
+    interval.samples.truncate(12);
+    let mut separated = interval.clone();
+    for s in &mut separated.samples[9..] {
+        s.at_ms += 600_000;
+    }
+    separated.end_ms = Some(820_000);
+    assert_eq!(WindowStats::from(&separated).deviation_ms, None);
+    for s in &mut interval.samples[1..9] {
+        s.alpha = Probe::Absent(Missing::Instrument);
+    }
+    assert_eq!(WindowStats::from(&*interval).deviation_ms, None);
+    for s in &mut interval.samples[1..5] {
+        s.alpha = Probe::Hit(25);
+    }
+    assert_eq!(WindowStats::from(&*interval).deviation_ms, Some(78_000));
+}
+
+#[test]
+fn the_line_requires_paired_measurements_and_cable_requires_shared_loss() {
+    let source = replay_e8(0).unwrap();
+    let mut before = WindowStats::from(&source.intervals[0]);
+    let mut cable = WindowStats::from(&source.intervals[1]);
+    before.simultaneous = Some(0.0);
+    assert_ne!(
+        diagnose(&cable, Some(&before)).evidence,
+        Evidence::CableStable
+    );
+    before.simultaneous = Some(0.1);
+    cable.dns = before.alpha.clone();
+    assert_ne!(
+        diagnose(&cable, Some(&before)).evidence,
+        Evidence::CableStable
+    );
+    cable.dns = before.dns.clone();
+    cable.alpha = before.alpha.clone();
+    cable.beta = before.beta.clone();
+    assert_eq!(diagnose(&cable, None).cause, Some(Cause::Beyond));
+    cable.gateway.missing.insert("skipped".to_owned(), 1);
+    cable.gateway.attempts -= 1;
+    assert_eq!(diagnose(&cable, None).cause, None);
+}

@@ -113,6 +113,7 @@ def main() -> None:
         assert smoke["runtime"] == "tauri-webview" and smoke["sent"] == 0 and smoke["seconds"] == 0
         assert smoke["initial"] == "insufficient" and smoke["model"] == "scored"
         assert smoke["shadow"] is True and smoke["version"] == result["version"]
+        assert smoke["rules"] == result["ruleset"]
         assert smoke["intervals"][0]["gateway"]["missed"] == 18
         publish(
             "Измерения в нативной сборке",

@@ -103,7 +103,7 @@ try {
     .first()
     .waitFor();
   await page.getByText(/19 из 180/).waitFor();
-  await page.getByText("Правила · rules.v3").waitFor();
+  await page.getByText("Правила · rules.v4").waitFor();
   await page.getByText(/Совместные пропуски.*10%/).waitFor();
   const jump = button("К отметке 01:25");
   assert.equal(await jump.count(), 1);

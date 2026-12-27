@@ -59,7 +59,7 @@ fn status(headers: &reqwest::header::HeaderMap, now: u64) -> [Health; 2] {
     let until = get("x-nd-until")
         .and_then(|v| v.parse::<u64>().ok())
         .unwrap_or_default();
-    if until <= now || until > now.saturating_add(45) {
+    if until <= now || until > now.saturating_add(HEALTH_TTL_MS / SECOND) {
         return UNKNOWN;
     }
     ["x-nd-alpha", "x-nd-beta"].map(|name| match get(name) {

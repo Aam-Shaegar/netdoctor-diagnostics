@@ -1,6 +1,6 @@
 use netdoctor::adapters::DeviceClock;
 use netdoctor::adapters::model::{Bundle, features};
-use netdoctor::domain::{WindowStats, diagnose};
+use netdoctor::domain::{RULESET, WindowStats, diagnose};
 use netdoctor::example::replay_e8;
 use netdoctor::service::Clock;
 use serde::Deserialize;
@@ -26,7 +26,7 @@ fn evaluate(bundle: &Bundle, pair: &Pair, now: u64) -> Result<(), String> {
     let rule = diagnose(second.unwrap_or(&pair.first), second.map(|_| &pair.first));
     println!(
         "{}",
-        json!({"features": x, "p":p, "rules":rule,"us":micros})
+        json!({"features": x, "p":p, "rules":rule,"ruleset":RULESET,"us":micros})
     );
     Ok(())
 }
