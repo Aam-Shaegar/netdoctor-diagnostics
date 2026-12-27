@@ -12,6 +12,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from common.files import private, protected
 from common.publication import SUFFIXES
 from common.publication import name as installer_name
+from release.paths import inspect
 
 SUPPORTED = set(SUFFIXES)
 
@@ -105,6 +106,7 @@ def package(
         files = {}
         for path in sorted(payload.rglob("*")):
             if path.is_file():
+                inspect(path)
                 with path.open("rb") as stream:
                     files[path.relative_to(folder).as_posix()] = hashlib.file_digest(
                         stream, "sha256"

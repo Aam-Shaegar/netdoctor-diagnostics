@@ -4,6 +4,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from release.paths import inspect
+
 
 def image(app: Path, tools: Path, destination: Path, notices: Path | None = None) -> None:
     if (
@@ -27,6 +29,9 @@ def image(app: Path, tools: Path, destination: Path, notices: Path | None = None
             subprocess.run(["codesign", "--verify", "--strict", utilities / name], check=True)
         if notices:
             shutil.copy2(notices, folder / "ThirdPartyNotices.txt")
+        for entry in folder.rglob("*"):
+            if entry.is_file():
+                inspect(entry)
         (folder / "Applications").symlink_to("/Applications", target_is_directory=True)
         temporary = Path(temp) / "NetDoctor.dmg"
         subprocess.run(

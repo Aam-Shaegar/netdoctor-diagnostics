@@ -7,6 +7,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from common.publication import Publication, name
 from release.catalog import publish
 from release.package import initialize, signing_key, validate_pe
+from release.paths import flags, inspect
 
 
 def test_catalog_is_pinned_before_serving_and_rejects_mutation(tmp_path: Path):
@@ -64,6 +65,23 @@ def test_signing_requires_new_key_and_expected_platform(tmp_path: Path):
                 "0.1.0",
             )
         assert not root.exists()
+
+
+def test_build_location_is_removed_in_both_encodings(tmp_path, monkeypatch):
+    folder = tmp_path / "source tree"
+    folder.mkdir()
+    monkeypatch.setenv("CARGO_HOME", str(folder))
+    assert f"--remap-path-prefix={folder}=/build/registry" in flags().split("\x1f")
+    app = tmp_path / "client"
+    for encoding in ("utf-8", "utf-16-le"):
+        app.write_bytes(str(folder).encode(encoding))
+        with pytest.raises(ValueError, match="локальный путь"):
+            inspect(app)
+    app.write_bytes(b"/build/registry/source.rs")
+    inspect(app)
+    monkeypatch.setenv("CARGO_HOME", "bad=path")
+    with pytest.raises(ValueError, match="путь сборки"):
+        flags()
 
 
 def test_windows_loader_detection(tmp_path: Path):

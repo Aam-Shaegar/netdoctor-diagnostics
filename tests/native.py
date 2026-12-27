@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 from release.package import initialize
+from release.paths import flags, inspect
 from tests.budget import measure
 from tests.decisions import scenario
 from tests.first_signal import measurements
@@ -38,6 +39,7 @@ def main() -> None:
         subprocess.run([sys.executable, "-m", "ml.train", "--dest", model], check=True)
         env = {
             **os.environ,
+            "CARGO_ENCODED_RUSTFLAGS": flags(),
             "ND_RELEASE_PUBLIC_KEY": key.with_suffix(".hex").read_text(),
             "ND_MODEL_PUBLIC_KEY": (model / "public.hex").read_text(),
             "ND_MODEL_BUNDLE": str(model),
@@ -67,6 +69,8 @@ def main() -> None:
                 ["codesign", "--force", "--deep", "--sign", "-", "--timestamp=none", application],
                 check=True,
             )
+        for program in ("netdoctor", "nd-model", "nd-update"):
+            inspect(target / (program + (".exe" if sys.platform == "win32" else "")))
         run(application, tool, key)
         audit = scenario(target, model)
         print(audit)

@@ -12,13 +12,14 @@ python -m release.package --init --key .local/publisher.key
 export ND_RELEASE_PUBLIC_KEY="$(cat .local/publisher.hex)"
 export ND_MODEL_PUBLIC_KEY="$(cat .local/model/public.hex)"
 export ND_MODEL_BUNDLE="$PWD/.local/model"
+export CARGO_ENCODED_RUSTFLAGS="$(python -m release.paths --flags)"
 npm ci
 npm run icons
 npm run build
 cargo build --locked --release --bins --example evaluate
 ```
 
-Каталог модели создайте заранее по [инструкции обучения](../ml/catalog.md). Для сборки только с правилами пропустите обе переменные модели. Не задавайте переменную пустой строкой. На macOS для лабораторной проверки используйте следующие команды. Временный каталог `.local` должен быть доступен только владельцу.
+Пример предполагает чистое окружение компилятора. Команда `release.paths --flags` выдаёт [параметры Cargo](https://doc.rust-lang.org/cargo/reference/environment-variables.html) с [заменой локальных путей](https://doc.rust-lang.org/rustc/remap-source-paths.html) исходников, реестра, домашней папки, инструментов и каталога компиляции. Не публикуйте содержимое переменной. Упаковщик отклоняет обнаруженные пути этой машины в UTF-8 и UTF-16LE. Это не заменяет проверку архива, символов, строк и метаданных после подписи. Каталог модели создайте заранее по [инструкции обучения](../ml/catalog.md). Для сборки только с правилами пропустите обе переменные модели. Не задавайте переменную пустой строкой. На macOS для лабораторной проверки используйте следующие команды. Временный каталог `.local` должен быть доступен только владельцу.
 
 ```sh
 npm run tauri -- build --bundles app
@@ -44,11 +45,13 @@ python -m release.package --init --key .local/publisher.key
 $env:ND_RELEASE_PUBLIC_KEY = (Get-Content .local/publisher.hex -Raw).Trim()
 $env:ND_MODEL_PUBLIC_KEY = (Get-Content .local/model/public.hex -Raw).Trim()
 $env:ND_MODEL_BUNDLE = (Resolve-Path .local/model).Path
+$env:CARGO_ENCODED_RUSTFLAGS = python -m release.paths --flags
 npm ci
 npm run icons
 npm run build
 cargo build --locked --release --bins --example evaluate
 npm run tauri -- build --no-bundle
+python -m release.paths target/release/nd-update.exe target/release/nd-model.exe
 python -m release.package --key .local/publisher.key --source target/release/netdoctor-desktop.exe --target windows-x86_64 --revision 1 --dest .local/win1
 python -m tests.updates --source target/release/netdoctor-desktop.exe --tool target/release/nd-update.exe --key .local/publisher.key
 makensis /INPUTCHARSET UTF8 "/DOUTPUT=$PWD\.local\NetDoctor-Setup.exe" "/DBUNDLE=$PWD\.local\win1" "/DTOOLS=$PWD\target\release" "/DICON=$PWD\src-tauri\icons\icon.ico" /DMODE=test release/windows.nsi
