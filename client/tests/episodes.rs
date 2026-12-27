@@ -276,3 +276,81 @@ fn the_line_requires_paired_measurements_and_cable_requires_shared_loss() {
     cable.gateway.attempts -= 1;
     assert_eq!(diagnose(&cable, None).cause, None);
 }
+
+fn variable_delay() -> WindowStats {
+    let mut session = replay_e8(0).unwrap();
+    let interval = &mut session.intervals[0];
+    for (i, s) in interval.samples.iter_mut().enumerate() {
+        let delay = 68 + (i % 6) as u32 * 70;
+        s.gateway = Probe::Hit(delay);
+        s.alpha = Probe::Hit(delay + 21);
+        s.beta = Probe::Hit(delay + 29);
+    }
+    WindowStats::from(&*interval)
+}
+
+#[test]
+fn shared_variable_delay_offers_a_reversible_test_without_identifying_the_source() {
+    let mut window = variable_delay();
+    for medium in [Medium::Wifi, Medium::Ethernet] {
+        window.medium = medium;
+        let output = diagnose(&window, None);
+        assert_eq!(output.cause, Some(Cause::Load));
+        assert_eq!(output.evidence, Evidence::Load);
+        assert_eq!(output.action, Action::PauseLoad);
+        assert_eq!(output.confidence, None);
+    }
+    for series in [&mut window.gateway, &mut window.alpha, &mut window.beta] {
+        series.median_ms = Some(150.0);
+        series.p95_ms = Some(251);
+        series.spread_ms = Some(125);
+        series.attempts = 30;
+    }
+    window.gateway.median_ms = Some(50.0);
+    window.gateway.spread_ms = Some(215);
+    window.dns.attempts = 30;
+    window.duration_ms = 60_000;
+    assert_eq!(diagnose(&window, None).cause, Some(Cause::Load));
+    for series in [
+        &mut window.gateway,
+        &mut window.alpha,
+        &mut window.beta,
+        &mut window.dns,
+    ] {
+        series.attempts = 29;
+    }
+    assert_eq!(diagnose(&window, None).cause, None);
+}
+
+#[test]
+fn ambiguous_delay_keeps_the_load_hypothesis_hidden() {
+    fn abstain(change: impl FnOnce(&mut WindowStats)) {
+        let mut window = variable_delay();
+        change(&mut window);
+        let guess = diagnose(&window, None);
+        assert_eq!(guess.cause, None);
+        assert_ne!(guess.action, Action::CheckLine);
+    }
+    abstain(|s| s.duration_ms = 59_999);
+    abstain(|s| s.vpn = None);
+    abstain(|s| s.vpn = Some(true));
+    abstain(|s| s.medium = Medium::Mobile);
+    abstain(|s| s.medium = Medium::Other);
+    abstain(|s| s.dns.p95_ms = Some(260));
+    abstain(|s| s.dns.attempts -= 1);
+    abstain(|s| s.load_bytes = 1024);
+    abstain(|s| s.load_failures = 1);
+    abstain(|s| s.health[0] = Health::Down);
+    abstain(|s| s.health[1] = Health::Unknown);
+    abstain(|s| s.gateway.median_ms = Some(49.5));
+    abstain(|s| s.gateway.spread_ms = Some(124));
+    abstain(|s| s.alpha.spread_ms = None);
+    abstain(|s| s.beta.p95_ms = Some(250));
+    abstain(|s| {
+        s.alpha.missing.insert("denied".to_owned(), 1);
+    });
+    abstain(|s| {
+        s.dns.missed = 1;
+        s.dns.loss = Some(1.0 / 180.0);
+    });
+}

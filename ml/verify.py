@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -16,9 +17,26 @@ from .quality import THRESHOLD, TOLERANCE, metrics
 from .train import data_digest
 
 
+@dataclass(frozen=True)
+class Assessment:
+    phase: str
+    line: str
+    label: str
+    rule: str | None
+    model: str | None
+
+
 def verify(
-    bundle: Path, public: str, binary: Path, source: Path | None, stress_seed: int | None = None
+    bundle: Path,
+    public: str,
+    binary: Path,
+    source: Path | None,
+    stress_seed: int | None = None,
+    *,
+    simulation: list[Assessment] | None = None,
 ) -> Row:
+    if simulation is not None and (source is not None or stress_seed is None):
+        raise ValueError("Поэпизодное сравнение разрешено только для симуляций")
     body = (bundle / "manifest.json").read_bytes()
     Ed25519PublicKey.from_public_bytes(bytes.fromhex(public)).verify(
         (bundle / "manifest.sig").read_bytes(), body
@@ -112,6 +130,11 @@ def verify(
         predicted = [
             CLASSES[int(np.argmax(v["p"]))] if max(v["p"]) >= THRESHOLD else None for v in batch
         ]
+        if simulation is not None:
+            simulation.extend(
+                Assessment(phase, f"{stress_seed}/{line}", label, output["rules"]["cause"], guess)
+                for line, label, output, guess in zip(lines, truth, batch, predicted, strict=True)
+            )
         summary[phase] = {
             "rules": metrics(truth, [v["rules"]["cause"] for v in batch], lines),
             "model": metrics(truth, predicted, lines),

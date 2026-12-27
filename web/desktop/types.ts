@@ -265,6 +265,16 @@ export const message: Record<string, string> = {
   no_deviation: "В этом интервале устойчивого ухудшения связи не видно.",
   load: "Шлюз и оба узла отвечают с задержкой. Причина пока неясна.",
 };
+export function explain(advice: Advice) {
+  if (
+    advice.cause === "load" &&
+    advice.evidence === "load" &&
+    advice.action === "pause_load"
+  ) {
+    return "Возможна высокая нагрузка на домашнюю сеть. Время ответа шлюза и двух точек сильно менялось. DNS отвечал стабильно.";
+  }
+  return message[advice.evidence] ?? message.insufficient;
+}
 export const actions: Record<string, string> = {
   connect: "Проверьте подключение устройства к сети.",
   compare:

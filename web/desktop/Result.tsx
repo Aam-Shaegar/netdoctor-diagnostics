@@ -13,7 +13,7 @@ import {
   channels,
   changes,
   elapsed,
-  message,
+  explain,
   reasons,
   signalNames,
   signals,
@@ -187,7 +187,7 @@ export function Result({
         <h2>
           {local && advice.evidence === "insufficient"
             ? "Проверка на локальном стенде"
-            : message[advice.evidence]}
+            : explain(advice)}
         </h2>
         {local && (
           <small>Связь с интернетом в этом сеансе не проверялась.</small>
@@ -210,7 +210,7 @@ export function Result({
               Первичная оценка <ChevronDown />
             </summary>
             <p>
-              {message[first.evidence]} {actions[first.action]}
+              {explain(first)} {actions[first.action]}
             </p>
           </details>
         )}

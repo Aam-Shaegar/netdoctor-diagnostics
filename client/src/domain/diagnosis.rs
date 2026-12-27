@@ -66,6 +66,17 @@ impl Series {
                         || self.median_ms.is_some_and(|ms| ms > f64::from(SLOW_MS)))))
     }
 
+    fn wide_delay(&self) -> bool {
+        self.attempts >= 30
+            && self.missed == 0
+            && self.loss == Some(0.0)
+            && self.p95_ms.is_some_and(|ms| ms > SLOW_MS)
+            && self
+                .median_ms
+                .is_some_and(|ms| ms >= f64::from(SLOW_MS) / 5.0)
+            && self.spread_ms.is_some_and(|ms| ms >= SLOW_MS / 2)
+    }
+
     pub fn steady(&self) -> bool {
         self.attempts >= 5 && self.missed == 0 && self.p95_ms.is_some_and(|ms| ms <= SLOW_MS)
     }
@@ -75,6 +86,21 @@ fn paired(window: &WindowStats) -> bool {
     [&window.gateway, &window.alpha, &window.beta, &window.dns]
         .into_iter()
         .all(|series| series.missing.is_empty() && series.attempts == window.gateway.attempts)
+}
+
+fn possible_load(window: &WindowStats) -> bool {
+    matches!(window.medium, Medium::Wifi | Medium::Ethernet)
+        && window.vpn == Some(false)
+        && window.health == [Health::Up; 2]
+        && window.duration_ms >= 60_000
+        && window.load_bytes == 0
+        && window.load_failures == 0
+        && paired(window)
+        && window.dns.steady()
+        && window.dns.loss == Some(0.0)
+        && [&window.gateway, &window.alpha, &window.beta]
+            .into_iter()
+            .all(Series::wide_delay)
 }
 
 fn shared_loss(window: &WindowStats) -> bool {
@@ -153,7 +179,11 @@ pub fn diagnose(current: &WindowStats, before: Option<&WindowStats>) -> Advice {
         .into_iter()
         .all(|series| series.impaired() && series.missed == 0)
     {
-        return advice(None, PauseLoad, Load);
+        return advice(
+            possible_load(current).then_some(Cause::Load),
+            PauseLoad,
+            Load,
+        );
     }
     if current.medium == Medium::Wifi
         && g.impaired()

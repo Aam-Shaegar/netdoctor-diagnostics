@@ -145,7 +145,7 @@
     "evidence": "cable_stable",
     "model": null
   },
-  "rules": "rules.v4",
+  "rules": "rules.v5",
   "schema": "diagnose.v1",
   "symptom": "call"
 }

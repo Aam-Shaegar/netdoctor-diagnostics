@@ -10,7 +10,7 @@ import {
 import { Details } from "../desktop/Result";
 import {
   actions,
-  message,
+  explain,
   symptoms,
   type Report,
   type Symptom,
@@ -295,12 +295,12 @@ function Findings({ reports }: { reports: Received[] }) {
               ? "Рабочая гипотеза"
               : "Недостаточно данных о причине"}
           </b>
-          <p>{message[advice.evidence]}</p>
+          <p>{explain(advice)}</p>
           <p className="next">
             <ArrowRight />
             {actions[advice.action]}
           </p>
-          {s.refined && <p>Первая оценка · {message[s.first.evidence]}</p>}
+          {s.refined && <p>Первая оценка · {explain(s.first)}</p>}
           {s.rules && <small>Правила · {s.rules}</small>}
         </div>
       </section>
