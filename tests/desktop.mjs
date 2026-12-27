@@ -185,6 +185,14 @@ try {
   );
   assert.ok(plot.ticks.length >= 5);
   assert.equal(new Set(plot.ticks).size, plot.ticks.length);
+  assert.match(
+    await page.locator(".intro").textContent(),
+    /Стенд на этом устройстве/,
+  );
+  assert.doesNotMatch(
+    await page.locator(".intro").textContent(),
+    /интернет пока не подтверждён/,
+  );
   await screenshot("live");
   const polls = await page.evaluate(() => {
     Object.defineProperty(document, "hidden", {
@@ -222,6 +230,9 @@ try {
     .first()
     .waitFor();
   await click("Открыть отчёт");
+  await page
+    .getByText("Связь с интернетом в этом сеансе не проверялась.")
+    .waitFor();
   const code = page.getByLabel("Код из обращения");
   await code.waitFor();
   const allow = page.getByLabel(/Передать эту сводку/);

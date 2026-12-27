@@ -69,3 +69,51 @@ fn recommendation_switch_leaves_evidence_not_advice() {
     assert_eq!(safe["summary"]["refined"]["evidence"], "disabled");
     assert_eq!(safe["summary"]["intervals"], demo["summary"]["intervals"]);
 }
+
+#[test]
+fn old_or_external_sessions_cannot_be_submitted_to_the_lab() {
+    use netdoctor::example::replay_e8;
+    use netdoctor::ports::EpisodeStore;
+    use netdoctor::repository::LocalDb;
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let root = tempdir().unwrap();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    let mut device = Desktop::open(root.path()).unwrap();
+    let mut db = LocalDb::open(&root.path().join("history.sqlite")).unwrap();
+    for controls in [None, Some("local"), Some("external")] {
+        let mut fixture = replay_e8(now - 360_000).unwrap();
+        fixture.synthetic = false;
+        let id = fixture.id;
+        let mut serialized = serde_json::to_value(fixture).unwrap();
+        serialized.as_object_mut().unwrap().remove("controls");
+        if let Some(value) = controls {
+            serialized["controls"] = value.into();
+        }
+        let session = serde_json::from_value(serialized).unwrap();
+        db.save(&session).unwrap();
+        let data = device.execute(Request::Open { id }).unwrap();
+        assert_eq!(data["summary"]["intervals"][0]["alpha"]["missed"], 19);
+        if controls != Some("external") {
+            assert!(data["summary"]["first"]["cause"].is_null());
+            assert!(data["summary"]["refined"]["cause"].is_null());
+        }
+        let preview = device.execute(Request::Preview { id });
+        if controls == Some("local") {
+            assert!(preview.is_ok());
+        } else {
+            assert!(matches!(preview, Err(Fault::Recipient)));
+        }
+        assert_eq!(
+            device
+                .execute(Request::Transfers)
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .len(),
+            0
+        );
+    }
+}

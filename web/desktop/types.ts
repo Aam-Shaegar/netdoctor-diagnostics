@@ -61,6 +61,7 @@ export interface Session {
   utc_ms: number;
   symptom: Symptom;
   synthetic: boolean;
+  controls: "local" | "external" | "unknown";
   intervals: Span[];
 }
 export interface Settings {

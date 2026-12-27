@@ -439,6 +439,10 @@ progress::-webkit-progress-value {
 .live-stats small {
   margin: 0 0 6px;
 }
+.live > p[role="status"] {
+  margin: 12px 0 16px;
+  line-height: 1.5;
+}
 .live > small {
   margin-bottom: 0;
 }

@@ -161,6 +161,8 @@ export function Result({
   const { first, refined, intervals } = summary;
   const advice = refined ?? first;
   const last = predictions.at(-1);
+  const local = !session.synthetic && session.controls === "local";
+  const legacy = !session.synthetic && session.controls === "unknown";
   return (
     <>
       <div className="intro withbutton">
@@ -182,10 +184,25 @@ export function Result({
         <div className="kicker">
           <Radio /> {advice.cause ? "Рабочая гипотеза" : "Что известно"}
         </div>
-        <h2>{message[advice.evidence]}</h2>
+        <h2>
+          {local && advice.evidence === "insufficient"
+            ? "Проверка на локальном стенде"
+            : message[advice.evidence]}
+        </h2>
+        {local && (
+          <small>Связь с интернетом в этом сеансе не проверялась.</small>
+        )}
+        {legacy && (
+          <small>
+            Старый формат записи. Состав контрольных узлов неизвестен. Сводка
+            остаётся на устройстве.
+          </small>
+        )}
         <p>
           <ArrowRight />
-          {actions[advice.action]}
+          {local && advice.evidence === "insufficient"
+            ? "Чтобы увидеть сравнение Wi-Fi и кабеля, откройте «Пример E8» на стартовом экране."
+            : actions[advice.action]}
         </p>
         {refined && (
           <details>

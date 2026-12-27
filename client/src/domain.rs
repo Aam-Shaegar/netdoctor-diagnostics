@@ -151,8 +151,19 @@ pub struct Interval {
     pub marks_ms: Vec<u64>,
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Controls {
+    #[default]
+    Unknown,
+    Local,
+    External,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Session {
+    #[serde(default)]
+    pub controls: Controls,
     pub id: Uuid,
     pub utc_ms: u64,
     pub symptom: Symptom,
@@ -170,7 +181,12 @@ impl Session {
             intervals: Vec::new(),
             finished: false,
             synthetic: false,
+            controls: Controls::Unknown,
         }
+    }
+
+    pub fn can_diagnose(&self) -> bool {
+        self.synthetic || self.controls == Controls::External
     }
 
     pub fn expires_ms(&self) -> Result<u64> {

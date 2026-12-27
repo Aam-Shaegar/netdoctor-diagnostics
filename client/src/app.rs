@@ -191,14 +191,16 @@ impl Desktop {
 
     fn present(&mut self, id: Uuid) -> Result<(Session, Explanation)> {
         let session = self.db.find(id, self.clock.utc_ms())?;
-        let model = Registry {
-            root: &self.registry,
-            trusted: option_env!("ND_MODEL_PUBLIC_KEY").unwrap_or(""),
-            now: self.clock.utc_ms(),
-        }
-        .load();
+        let model = session.can_diagnose().then(|| {
+            Registry {
+                root: &self.registry,
+                trusted: option_env!("ND_MODEL_PUBLIC_KEY").unwrap_or(""),
+                now: self.clock.utc_ms(),
+            }
+            .load()
+        });
         let explain = ExplainEpisode {
-            predictor: Some(&model),
+            predictor: model.as_ref().map(|value| value as &dyn LocalPredictor),
             utc_ms: self.clock.utc_ms(),
             recommendations: Control::Recommendations.enabled(&self.registry),
         }
@@ -211,7 +213,10 @@ impl Desktop {
             client: env!("CARGO_PKG_VERSION").to_owned(),
             schema: FEATURE_SCHEMA.to_owned(),
             rules: RULESET.to_owned(),
-            model: model.version().map(str::to_owned),
+            model: model
+                .as_ref()
+                .and_then(|entry| entry.version())
+                .map(str::to_owned),
             first: explain.summary.first.clone(),
             refined: explain.summary.refined.clone(),
             predictions: explain.predictions.clone(),
@@ -234,7 +239,7 @@ impl Desktop {
                 let items = self.db.list(self.clock.utc_ms())?.into_iter()
                     .filter(|s| s.finished)
                     .map(|s| json!({
-                        "id": s.id, "utc_ms": s.utc_ms, "symptom": s.symptom, "synthetic": s.synthetic,
+                        "id": s.id, "utc_ms": s.utc_ms, "symptom": s.symptom, "synthetic": s.synthetic, "controls": s.controls,
                         "duration_ms": s.intervals.last().and_then(|i| i.end_ms),
                         "marks": s.intervals.iter().map(|i| i.marks_ms.len()).sum::<usize>(),
                         "medium": s.intervals.iter().map(|i| i.link.medium).collect::<Vec<_>>(),
@@ -247,6 +252,7 @@ impl Desktop {
                 }
                 self.active = Some(Recorder::begin(
                     settings,
+                    self.probes.controls(),
                     &self.clock,
                     &mut self.interface,
                     &mut self.db,
@@ -270,6 +276,9 @@ impl Desktop {
                 let (session, explanation) = self.present(id)?;
                 if session.synthetic {
                     return Err(Fault::Consent);
+                }
+                if session.controls != self.probes.controls() {
+                    return Err(Fault::Recipient);
                 }
                 let preview = Uuid::new_v4();
                 let result = json!({"preview":preview,"summary":explanation.summary,"recipient":self.support.origin()});

@@ -101,16 +101,21 @@ fn aggregate_is_local_counts_each_real_episode_once_and_distinguishes_timeouts()
     let now = 25 * HOUR;
     let mut previous = replay_e8(now - 12 * HOUR).unwrap();
     previous.synthetic = false;
+    previous.controls = Controls::External;
     for sample in &mut previous.intervals[0].samples {
         sample.gateway = Probe::Timeout;
     }
     let mut current = replay_e8(now - HOUR).unwrap();
     current.synthetic = false;
+    current.controls = Controls::External;
     current.intervals[0].link.radio_dbm = Err(Missing::Denied);
     for sample in &mut current.intervals[0].samples {
         sample.gateway = Probe::Absent(Missing::Denied);
     }
     let synthetic = replay_e8(now - HOUR).unwrap();
+    let mut lab = current.clone();
+    lab.id = Uuid::new_v4();
+    lab.controls = Controls::Local;
     let mut expired = current.clone();
     expired.id = Uuid::new_v4();
     expired.utc_ms = now - 24 * HOUR;
@@ -135,9 +140,14 @@ fn aggregate_is_local_counts_each_real_episode_once_and_distinguishes_timeouts()
         record(&previous, Prediction::Expired),
         record(&synthetic, Prediction::Insufficient),
         record(&expired, Prediction::Expired),
+        record(&lab, Prediction::Failed),
     ];
     let uid = current.id.to_string();
-    let stats = monitoring(now, &[current, previous, synthetic, expired], &decisions);
+    let stats = monitoring(
+        now,
+        &[current, previous, synthetic, expired, lab],
+        &decisions,
+    );
     assert_eq!(stats.latest_12h.episodes, 1);
     assert_eq!(stats.preceding_12h.episodes, 1);
     assert_eq!(stats.missing_gateway_delta_pp, Some(100.0));

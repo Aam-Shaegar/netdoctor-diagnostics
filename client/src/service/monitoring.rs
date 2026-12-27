@@ -33,7 +33,10 @@ pub fn monitoring(now: u64, sessions: &[Session], decisions: &[RecordedDecision]
         .filter(|d| d.evaluated_ms <= now && !d.result.synthetic)
         .map(|d| (d.result.session, &d.result))
         .collect();
-    for session in sessions.iter().filter(|s| s.finished && !s.synthetic) {
+    for session in sessions
+        .iter()
+        .filter(|s| s.finished && !s.synthetic && s.can_diagnose())
+    {
         let Some(age) = now
             .checked_sub(session.utc_ms)
             .filter(|age| *age < 24 * HOUR)

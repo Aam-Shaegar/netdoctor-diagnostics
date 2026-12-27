@@ -53,6 +53,7 @@ pub struct Recorder {
 impl Recorder {
     pub fn begin(
         settings: BeginSession,
+        controls: Controls,
         clock: &dyn Clock,
         interface: &mut dyn InterfaceSource,
         store: &mut dyn EpisodeStore,
@@ -65,6 +66,7 @@ impl Recorder {
         }
         let now = clock.utc_ms();
         let mut session = Session::new(Uuid::new_v4(), now, settings.symptom);
+        session.controls = controls;
         session.start(0, interface.connection(settings.radio), Change::Start)?;
         store.purge(now)?;
         store.save(&session)?;

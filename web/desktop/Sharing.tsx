@@ -55,7 +55,8 @@ export function Share({ report }: { report: Report }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [item, setItem] = useState<Transfer>();
-  const { synthetic, id } = report.session;
+  const { synthetic, id, controls } = report.session;
+  const legacy = !synthetic && controls === "unknown";
   const prepare = useCallback(async () => {
     setError("");
     setBusy(true);
@@ -73,8 +74,8 @@ export function Share({ report }: { report: Report }) {
     }
   }, [id]);
   useEffect(() => {
-    if (!synthetic) void prepare();
-  }, [synthetic, prepare]);
+    if (!synthetic && !legacy) void prepare();
+  }, [synthetic, legacy, prepare]);
   const valid = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$/.test(code);
   const submit = async () => {
     if (!preview || busy || !support || !valid) return;
@@ -106,6 +107,9 @@ export function Share({ report }: { report: Report }) {
         интервалы, счётчики, отметки, версия правил, результаты и основания
         гипотез. Сырые попытки и адреса не передаются.
       </p>
+      {legacy && (
+        <p>Передача недоступна для старого формата. Начните новый сеанс.</p>
+      )}
       {synthetic && (
         <p>Ничего не отправлено. Эта учебная запись остаётся на устройстве.</p>
       )}
@@ -169,7 +173,11 @@ export function Share({ report }: { report: Report }) {
             )}
           </div>
           <div>
-            <b>Получатель</b>
+            <b>
+              {controls === "local"
+                ? "Получатель на этом устройстве"
+                : "Получатель"}
+            </b>
             <small>{preview.recipient}</small>
             <small>
               Проверьте адрес у оператора. Код выдают на срок до 10 минут.

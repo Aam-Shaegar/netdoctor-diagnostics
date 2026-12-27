@@ -133,6 +133,7 @@ fn settings() -> BeginSession {
 fn start() -> Recorder {
     Recorder::begin(
         settings(),
+        Controls::External,
         &Time(0),
         &mut Link(Medium::Wifi),
         &mut Memory::default(),

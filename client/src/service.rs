@@ -46,15 +46,33 @@ pub struct ExplainEpisode<'a> {
 }
 
 impl ExplainEpisode<'_> {
-    fn assess(&self, window: &WindowStats, before: Option<&WindowStats>) -> (Advice, Prediction) {
+    fn assess(
+        &self,
+        window: &WindowStats,
+        before: Option<&WindowStats>,
+        permitted: bool,
+    ) -> (Advice, Prediction) {
         let mut advice = diagnose(window, before);
-        let prediction = self.predictor.map_or(Prediction::Disabled, |model| {
-            model.predict(window, before, self.utc_ms)
-        });
+        let prediction = if permitted {
+            self.predictor.map_or(Prediction::Disabled, |model| {
+                model.predict(window, before, self.utc_ms)
+            })
+        } else {
+            Prediction::Insufficient
+        };
         if !self.recommendations {
             advice.cause = None;
             advice.action = Action::Observe;
             advice.evidence = Evidence::Disabled;
+        } else if !permitted {
+            advice.cause = None;
+            if !matches!(
+                advice.evidence,
+                Evidence::InstrumentDown | Evidence::Offline
+            ) {
+                advice.evidence = Evidence::Insufficient;
+                advice.action = Action::Observe;
+            }
         } else if let Prediction::Scored {
             version,
             cause,
@@ -80,7 +98,7 @@ impl ExplainEpisode<'_> {
             .map(WindowStats::from)
             .collect::<Vec<_>>();
         let first = intervals.first().ok_or(Fault::Invalid)?;
-        let (initial, estimate) = self.assess(first, None);
+        let (initial, estimate) = self.assess(first, None, session.can_diagnose());
         let mut predictions = vec![estimate];
         let refined = if intervals.len() > 1 {
             let last = intervals.last().ok_or(Fault::Invalid)?;
@@ -89,7 +107,7 @@ impl ExplainEpisode<'_> {
                 .rev()
                 .find(|i| i.medium == Medium::Wifi && i.gateway.attempts > 0)
                 .unwrap_or(first);
-            let (advice, prediction) = self.assess(last, Some(previous));
+            let (advice, prediction) = self.assess(last, Some(previous), session.can_diagnose());
             predictions.push(prediction);
             Some(advice)
         } else {

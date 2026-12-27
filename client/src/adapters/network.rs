@@ -151,6 +151,14 @@ impl Probes {
         self.points.iter().all(local)
     }
 
+    pub fn controls(&self) -> Controls {
+        if self.local_only() {
+            Controls::Local
+        } else {
+            Controls::External
+        }
+    }
+
     fn resolve(&mut self) -> Resolution {
         if let Some(rx) = self.resolver.take()
             && matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty))

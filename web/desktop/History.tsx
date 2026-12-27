@@ -39,7 +39,13 @@ export function History({
             <button onClick={() => open(x.id)}>
               <div>
                 <b>
-                  {x.synthetic ? "Пример E8 · " : ""}
+                  {x.synthetic
+                    ? "Пример E8 · "
+                    : x.controls === "local"
+                      ? "Стенд · "
+                      : x.controls === "unknown"
+                        ? "Прежняя запись · "
+                        : ""}
                   {symptoms[x.symptom]}
                 </b>
                 <small>

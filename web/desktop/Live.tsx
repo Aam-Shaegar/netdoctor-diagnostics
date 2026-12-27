@@ -46,9 +46,11 @@ export function Live({
           </h1>
           <p>
             {channels[span.link.medium]} ·{" "}
-            {available
-              ? "Контрольный сервис отвечает"
-              : "Доступ в интернет пока не подтверждён"}
+            {session.controls === "local"
+              ? "Стенд на этом устройстве"
+              : available
+                ? "Контрольный сервис отвечает"
+                : "Доступ в интернет пока не подтверждён"}
           </p>
         </div>
         <div className="duration">
@@ -70,6 +72,12 @@ export function Live({
             </div>
           ))}
         </div>
+        {session.controls === "local" && last && !available && (
+          <p role="status">
+            Узлы стенда не ответили. Запустите локальные службы, чтобы проверить
+            обмен данными.
+          </p>
+        )}
         <div className="buttons">
           <button
             disabled={busy || paused}
