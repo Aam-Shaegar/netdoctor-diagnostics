@@ -241,13 +241,13 @@ def test_client_migration_changes_only_the_default(database):
                 "INSERT INTO organizations (id,slug,allowed_clients) VALUES (%s,'before',ARRAY['0.1.0'])",
                 (uuid4(),),
             )
-        assert migrate(old) == ["011_client.sql"]
+        assert migrate(old, through="011_client.sql") == ["011_client.sql"]
         with psycopg.connect(old) as conn:
             conn.execute("INSERT INTO organizations(id,slug) VALUES (%s,'after')", (uuid4(),))
             assert conn.execute(
                 "SELECT slug,allowed_clients FROM organizations ORDER BY slug"
             ).fetchall() == [("after", ["0.1.0", "0.2.0"]), ("before", ["0.1.0"])]
-        assert not migrate(old)
+        assert not migrate(old, through="011_client.sql")
 
 
 @pytest.mark.anyio

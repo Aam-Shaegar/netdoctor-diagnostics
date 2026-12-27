@@ -13,6 +13,7 @@ import { CompanyProvider, useCompany, Wordmark } from "../company";
 import "./style.css";
 import "./launch.css";
 import "./rules.css";
+import "./monthly.css";
 
 function Brand() {
   const { current } = useCompany();

@@ -155,12 +155,91 @@ try {
   await capture("network");
   await logout();
   step = "Качество";
+  const monthReply = page.waitForResponse((r) =>
+    r.url().includes("/api/v1/quality/monthly?"),
+  );
   await login("supervisor");
   await seen("Активные линии");
   await seen("Вне пилота");
+  const monthly = await (await monthReply).json();
+  const csv = async (period) => {
+    const download = page.waitForEvent("download");
+    await click("Скачать CSV");
+    const file = await download;
+    assert.equal(file.suggestedFilename(), "netdoctor-" + period + ".csv");
+    const content = readFileSync(await file.path(), "utf8");
+    assert.equal(content.charCodeAt(0), 0xfeff);
+    for (const line of content.slice(1).trimEnd().split("\r\n")) {
+      assert.equal(line.split('";"').length, 6);
+      assert.ok(!/(?:^|;)"[=+@]/.test(line));
+    }
+    for (const secret of [
+      auth.supervisor.credential,
+      auth.supervisor.login,
+      "LAB-42",
+      "demo-42",
+    ])
+      if (secret) assert.ok(!content.includes(secret));
+    return content;
+  };
+  const month = monthly.period.slice(0, 7);
+  const statement = await csv(month);
+  assert.ok(
+    statement.includes('"Итого";"' + monthly.invoice.total_minor_exact + '"'),
+  );
+  assert.ok(statement.includes('"Повторы за семь дней";"";"%"'));
+  assert.ok(statement.includes('"Вне пилота";"Решено";"4"'));
+  await view(1376, 1100);
   await capture("quality");
   await view(390, 844);
   await capture("quality-phone");
+  await view(1100, 790);
+  await page.emulateMedia({ media: "print" });
+  assert.ok(!(await page.locator(".identity").isVisible()));
+  assert.ok(!(await btn("Скачать CSV").isVisible()));
+  const printed = await page.pdf({ preferCSSPageSize: true });
+  assert.equal(printed.slice(0, 4).toString(), "%PDF");
+  assert.equal(
+    printed.toString("latin1").match(/\/Type\s*\/Page\b/g)?.length,
+    1,
+  );
+  await capture("quality-print");
+  await page.emulateMedia({ media: "screen" });
+  const period = page.locator('input[type="month"]');
+  await period.fill("2020-07");
+  await seen("За этот месяц обращений нет.");
+  const empty = await csv("2020-07");
+  assert.ok(empty.includes('"Итого";"0";') && !empty.includes('"Вне пилота"'));
+  await page.route(
+    "**/api/v1/quality/monthly?*",
+    async (route) => {
+      const high = structuredClone(monthly);
+      Object.assign(high.invoice, {
+        active: 10000001,
+        cap: 10000000,
+        billable: 10000000,
+        line_minor: 1000000000,
+        setup_minor: 1,
+        total_minor_exact: "10000000000000001",
+        total_minor: 1e16,
+      });
+      high.groups[0].cost_minor_exact = "10000000000000003";
+      await route.fulfill({ json: high });
+    },
+    { times: 1 },
+  );
+  await period.fill(month);
+  await seen("Вне пилота");
+  assert.equal(
+    (await page.locator(".monthly-total strong").first().innerText()).replace(
+      /\s/g,
+      "",
+    ),
+    "10000000000000001",
+  );
+  const high = await csv(month);
+  assert.ok(high.includes('"Итого";"10000000000000001";'));
+  assert.ok(high.includes('"Всего затрат";"10000000000000003";'));
   await view(1376, 900);
   await logout();
   step = "Настройки";

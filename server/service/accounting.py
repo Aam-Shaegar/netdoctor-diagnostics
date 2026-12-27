@@ -117,13 +117,16 @@ class AccountingService:
             }
 
     def quality(self, token: str, period: date) -> dict[str, Any]:
-        if period.day != 1:
+        if period.day != 1 or period == date(9999, 12, 1):
             raise Rejected(422, "month_start_required")
         until = (period + timedelta(days=32)).replace(day=1)
         with self.core.authorized(token, Role.SUPERVISOR) as (tx, actor):
-            bill = charge(tx.invoice(actor.org, period))
-            stats = tx.statistics(actor.org, period, until, self.core.now())
+            now = self.core.now()
+            invoice, stats = tx.monthly(actor.org, period, until, now)
+            bill = charge(invoice)
             for row in stats:
+                row["infrastructure_minor_exact"] = str(row.pop("infrastructure_minor"))
+                row["install_minor_exact"] = str(row.pop("install_minor"))
                 row["cost_per_solved"] = fraction(row["cost_minor"], row["solved"])
                 row["repeat_rate"] = fraction(row["repeats"], row["mature"])
                 row["unknown_rate"] = fraction(row["uncertain"], row["measured"])
@@ -140,6 +143,7 @@ class AccountingService:
                     repeats_delta = assisted["repeat_rate"] - control["repeat_rate"]
             return {
                 "period": period,
+                "as_of": now,
                 "invoice": bill,
                 "groups": stats,
                 "savings": savings,

@@ -1,6 +1,8 @@
 from datetime import date, datetime
 from uuid import UUID
 
+from pydantic import computed_field
+
 from ..domain import Case, Role
 from ..schemas import Body, Summary
 
@@ -102,6 +104,35 @@ class Quality(Body):
     period: date
     invoice: Invoice
     groups: list[ComparisonGroup]
+    savings: float | None
+    repeat_delta: float | None
+
+
+class MonthlyInvoice(Invoice):
+    frozen: bool
+
+    @computed_field
+    def total_minor_exact(self) -> str:
+        return str(self.total_minor)
+
+
+class MonthlyGroup(ComparisonGroup):
+    minutes: int
+    visit_count: int
+    zero_cost: int
+    infrastructure_minor_exact: str
+    install_minor_exact: str
+
+    @computed_field
+    def cost_minor_exact(self) -> str:
+        return str(self.cost_minor)
+
+
+class MonthlyReport(Body):
+    period: date
+    as_of: datetime
+    invoice: MonthlyInvoice
+    groups: list[MonthlyGroup]
     savings: float | None
     repeat_delta: float | None
 

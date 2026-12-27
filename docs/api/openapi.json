@@ -1408,6 +1408,261 @@
         "title": "LinkedIncident",
         "type": "object"
       },
+      "MonthlyGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "arm": {
+            "title": "Arm",
+            "type": "string"
+          },
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "integer"
+          },
+          "confirmed_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Rate"
+          },
+          "cost_minor": {
+            "title": "Cost Minor",
+            "type": "integer"
+          },
+          "cost_minor_exact": {
+            "readOnly": true,
+            "title": "Cost Minor Exact",
+            "type": "string"
+          },
+          "cost_per_solved": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Solved"
+          },
+          "infrastructure_minor_exact": {
+            "title": "Infrastructure Minor Exact",
+            "type": "string"
+          },
+          "install_minor_exact": {
+            "title": "Install Minor Exact",
+            "type": "string"
+          },
+          "mature": {
+            "title": "Mature",
+            "type": "integer"
+          },
+          "measured": {
+            "title": "Measured",
+            "type": "integer"
+          },
+          "minutes": {
+            "title": "Minutes",
+            "type": "integer"
+          },
+          "repeat_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Rate"
+          },
+          "repeats": {
+            "title": "Repeats",
+            "type": "integer"
+          },
+          "solved": {
+            "title": "Solved",
+            "type": "integer"
+          },
+          "uncertain": {
+            "title": "Uncertain",
+            "type": "integer"
+          },
+          "unknown_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unknown Rate"
+          },
+          "visit_count": {
+            "title": "Visit Count",
+            "type": "integer"
+          },
+          "visits": {
+            "title": "Visits",
+            "type": "integer"
+          },
+          "zero_cost": {
+            "title": "Zero Cost",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "arm",
+          "cases",
+          "solved",
+          "visits",
+          "confirmed",
+          "cost_minor",
+          "measured",
+          "uncertain",
+          "mature",
+          "repeats",
+          "cost_per_solved",
+          "repeat_rate",
+          "unknown_rate",
+          "confirmed_rate",
+          "minutes",
+          "visit_count",
+          "zero_cost",
+          "infrastructure_minor_exact",
+          "install_minor_exact",
+          "cost_minor_exact"
+        ],
+        "title": "MonthlyGroup",
+        "type": "object"
+      },
+      "MonthlyInvoice": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "integer"
+          },
+          "billable": {
+            "title": "Billable",
+            "type": "integer"
+          },
+          "cancellations": {
+            "title": "Cancellations",
+            "type": "integer"
+          },
+          "cap": {
+            "title": "Cap",
+            "type": "integer"
+          },
+          "frozen": {
+            "title": "Frozen",
+            "type": "boolean"
+          },
+          "line_minor": {
+            "title": "Line Minor",
+            "type": "integer"
+          },
+          "services": {
+            "title": "Services",
+            "type": "integer"
+          },
+          "setup_minor": {
+            "title": "Setup Minor",
+            "type": "integer"
+          },
+          "total_minor": {
+            "title": "Total Minor",
+            "type": "integer"
+          },
+          "total_minor_exact": {
+            "readOnly": true,
+            "title": "Total Minor Exact",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cap",
+          "line_minor",
+          "setup_minor",
+          "active",
+          "cancellations",
+          "services",
+          "billable",
+          "total_minor",
+          "frozen",
+          "total_minor_exact"
+        ],
+        "title": "MonthlyInvoice",
+        "type": "object"
+      },
+      "MonthlyReport": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/MonthlyGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "invoice": {
+            "$ref": "#/components/schemas/MonthlyInvoice"
+          },
+          "period": {
+            "format": "date",
+            "title": "Period",
+            "type": "string"
+          },
+          "repeat_delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Delta"
+          },
+          "savings": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Savings"
+          }
+        },
+        "required": [
+          "period",
+          "as_of",
+          "invoice",
+          "groups",
+          "savings",
+          "repeat_delta"
+        ],
+        "title": "MonthlyReport",
+        "type": "object"
+      },
       "Network": {
         "additionalProperties": false,
         "properties": {
@@ -4219,6 +4474,71 @@
           }
         ],
         "summary": "Quality"
+      }
+    },
+    "/api/v1/quality/monthly": {
+      "get": {
+        "operationId": "monthly_api_v1_quality_monthly_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Period",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Monthly"
       }
     },
     "/api/v1/report-links": {

@@ -8,7 +8,7 @@ from ..domain import Outcome
 from ..schemas import OutcomeRequest
 from ..service.accounting import AccountingService
 from . import Token
-from .responses import OutcomeResult, Quality
+from .responses import MonthlyReport, OutcomeResult, Quality
 
 
 def routes(service: AccountingService) -> APIRouter:
@@ -20,6 +20,10 @@ def routes(service: AccountingService) -> APIRouter:
 
     @router.get("/quality", response_model=Quality)
     def quality(period: date, token: Token) -> dict[str, Any]:
+        return Quality.model_validate(service.quality(token, period), extra="ignore").model_dump()
+
+    @router.get("/quality/monthly", response_model=MonthlyReport)
+    def monthly(period: date, token: Token) -> dict[str, Any]:
         return service.quality(token, period)
 
     return router

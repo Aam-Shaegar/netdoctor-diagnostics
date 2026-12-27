@@ -3,9 +3,62 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import psycopg
+from psycopg import sql
 from psycopg.rows import dict_row
 
 from ..domain import Case, Grant, Observation, Outcome, Receipt
+
+INVOICE = sql.SQL("""
+    SELECT coalesce(k.cap,o.monthly_cap) AS cap,
+        coalesce(k.line_minor,o.line_minor) AS line_minor,
+        coalesce(k.setup_minor,0) AS setup_minor, k.period IS NOT NULL AS frozen,
+        events.active,events.cancellations,events.services
+    FROM organizations o
+    LEFT JOIN contracts k ON k.org=o.id AND k.period=%(period)s
+    CROSS JOIN LATERAL (
+        SELECT count(DISTINCT line) FILTER (WHERE cancelled_at IS NULL) AS active,
+            count(*) FILTER (WHERE cancelled_at IS NOT NULL) AS cancellations,
+            count(*) FILTER (WHERE cancelled_at IS NULL) AS services
+        FROM service_events WHERE org=o.id AND period=%(period)s
+    ) events
+    WHERE o.id=%(org)s
+""")
+
+MONTH = sql.SQL("""
+    WITH bill AS ({}),
+    stats AS (
+        SELECT c.arm,count(*) AS cases,count(*) FILTER (WHERE c.status='closed') AS solved,
+            count(*) FILTER (WHERE w.visits>0) AS visits,count(*) FILTER (WHERE w.verified) AS confirmed,
+            coalesce(sum(w.amount),0) AS cost_minor,count(d.uncertain) AS measured,
+            coalesce(sum(w.minutes),0) AS minutes,coalesce(sum(w.visits),0) AS visit_count,
+            coalesce(sum(w.infrastructure),0) AS infrastructure_minor,
+            coalesce(sum(w.install),0) AS install_minor,
+            count(*) FILTER(WHERE coalesce(w.amount,0)=0) AS zero_cost,
+            count(*) FILTER (WHERE d.uncertain) AS uncertain,
+            count(*) FILTER (WHERE c.finished_at<=%(now)s - interval '7 days') AS mature,
+            count(*) FILTER (WHERE c.finished_at<=%(now)s - interval '7 days' AND EXISTS(
+                SELECT 1 FROM cases x WHERE x.org=c.org AND x.line=c.line AND x.id<>c.id
+                    AND x.status<>'cancelled' AND x.opened_at>c.finished_at
+                    AND x.opened_at<=c.finished_at + interval '7 days'
+            )) AS repeats
+        FROM cases c
+        CROSS JOIN LATERAL (
+            SELECT sum(e.total_minor) AS amount,sum(e.minutes) AS minutes,
+                count(*) FILTER (WHERE e.visit) AS visits,bool_or(e.verified) AS verified,
+                sum(e.infrastructure_minor) AS infrastructure,sum(e.install_minor) AS install
+            FROM case_events e WHERE e.org=c.org AND e.case_id=c.id
+        ) w
+        LEFT JOIN LATERAL (
+            SELECT m.uncertain FROM observations m JOIN receipts r ON m.receipt_id=r.id AND m.org=r.org
+            WHERE m.org=c.org AND m.case_id=c.id AND r.expires_at>%(now)s
+                AND r.revoked_at IS NULL AND r.erased_at IS NULL
+            ORDER BY r.received_at,r.id LIMIT 1
+        ) d ON true
+        WHERE c.org=%(org)s AND c.status<>'cancelled' AND c.opened_at>=%(period)s AND c.opened_at<%(until)s
+        GROUP BY c.arm
+    )
+    SELECT to_jsonb(bill), coalesce((SELECT jsonb_agg(stats ORDER BY arm) FROM stats),'[]'::jsonb) FROM bill
+""").format(INVOICE)
 
 
 class Accounting:
@@ -141,45 +194,17 @@ class Accounting:
 
     def invoice(self, org: UUID, period: date) -> dict[str, Any]:
         with self.conn.cursor(row_factory=dict_row) as cursor:
-            row = cursor.execute(
-                "SELECT coalesce(k.cap,o.monthly_cap) AS cap,coalesce(k.line_minor,o.line_minor) AS line_minor,"
-                "coalesce(k.setup_minor,0) AS setup_minor,(SELECT count(*) FROM active_lines WHERE org=o.id AND period=%s) AS active,"
-                "(SELECT count(*) FROM service_events WHERE org=o.id AND period=%s AND cancelled_at IS NOT NULL) AS cancellations,"
-                "(SELECT count(*) FROM service_events WHERE org=o.id AND period=%s AND cancelled_at IS NULL) AS services "
-                "FROM organizations o LEFT JOIN contracts k ON k.org=o.id AND k.period=%s WHERE o.id=%s",
-                (period, period, period, period, org),
-            ).fetchone()
+            row = cursor.execute(INVOICE, {"period": period, "org": org}).fetchone()
         if not row:
             raise RuntimeError("Не удалось получить расчёт")
         return row
 
-    def statistics(
+    def monthly(
         self, org: UUID, since: date, until: date, now: datetime
-    ) -> list[dict[str, Any]]:
-        with self.conn.cursor(row_factory=dict_row) as cursor:
-            return cursor.execute(
-                """
-                WITH costs AS (
-                    SELECT org,case_id,sum(total_minor)::bigint AS amount,bool_or(visit) AS visit,bool_or(verified) AS verified
-                    FROM case_events WHERE org=%s GROUP BY org,case_id
-                )
-                SELECT c.arm,count(*) AS cases,count(*) FILTER (WHERE c.status='closed') AS solved,
-                  count(*) FILTER (WHERE w.visit) AS visits,count(*) FILTER (WHERE w.verified) AS confirmed,
-                  coalesce(sum(w.amount),0)::bigint AS cost_minor,count(d.uncertain) AS measured,
-                  count(*) FILTER (WHERE d.uncertain) AS uncertain,
-                  count(*) FILTER (WHERE c.finished_at<=%s - interval '7 days') AS mature,
-                  count(*) FILTER (WHERE c.finished_at<=%s - interval '7 days' AND EXISTS(
-                     SELECT 1 FROM cases x WHERE x.org=c.org AND x.line=c.line AND x.id<>c.id AND x.status<>'cancelled'
-                      AND x.opened_at>c.finished_at AND x.opened_at<=c.finished_at + interval '7 days'
-                  )) AS repeats
-                FROM cases c LEFT JOIN costs w ON (w.org,w.case_id)=(c.org,c.id)
-                LEFT JOIN LATERAL (
-                    SELECT m.uncertain FROM observations m JOIN receipts r ON m.receipt_id=r.id AND m.org=r.org
-                    WHERE m.org=c.org AND m.case_id=c.id AND r.expires_at>%s AND r.revoked_at IS NULL AND r.erased_at IS NULL
-                    ORDER BY r.received_at LIMIT 1
-                ) d ON true
-                WHERE c.org=%s AND c.status<>'cancelled' AND c.opened_at>=%s AND c.opened_at<%s
-                GROUP BY c.arm ORDER BY c.arm
-            """,
-                (org, now, now, now, org, since, until),
-            ).fetchall()
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        row = self.conn.execute(
+            MONTH, {"org": org, "period": since, "until": until, "now": now}
+        ).fetchone()
+        if not row:
+            raise RuntimeError("Не удалось получить сводку за месяц")
+        return row[0], row[1]

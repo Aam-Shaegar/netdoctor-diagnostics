@@ -42,6 +42,7 @@ jobs:
       - run: python3 -m tests.managed
       - run: python3 -m tests.recovery
       - run: python3 -m tests.performance
+      - run: python3 -m tests.portfolio
       - run: python3 -m tests.compose_cycle
       - run: python3 -m tests.fleet
       - run: cargo build --locked --bin nd-model --example evaluate
