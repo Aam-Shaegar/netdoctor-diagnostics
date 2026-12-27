@@ -26,7 +26,7 @@ ShowUninstDetails show
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_OK|MB_ICONSTOP "Нужна 64-разрядная версия Windows."
+    MessageBox MB_OK|MB_ICONSTOP "Нужна 64-разрядная версия Windows." /SD IDOK
     Abort
   ${EndIf}
   SetRegView 32
@@ -36,7 +36,7 @@ Function .onInit
     ReadRegStr $0 HKCU "${RUNTIME}" "pv"
     ${If} $0 == ""
     ${OrIf} $0 == "0.0.0.0"
-      MessageBox MB_OK|MB_ICONSTOP "Установите Microsoft Edge WebView2 Runtime с сайта Microsoft и повторите установку."
+      MessageBox MB_OK|MB_ICONSTOP "Установите Microsoft Edge WebView2 Runtime с сайта Microsoft и повторите установку." /SD IDOK
       Abort
     ${EndIf}
   ${EndIf}
@@ -50,13 +50,16 @@ Section "NetDoctor"
   SetOutPath "$INSTDIR"
   File "${TOOLS}/nd-update.exe"
   File "${TOOLS}/nd-model.exe"
+!ifdef NOTICES
+  File /oname=ThirdPartyNotices.txt "${NOTICES}"
+!endif
   File /oname=NetDoctor.ico "${ICON}"
   ClearErrors
   ExecWait '"$INSTDIR\nd-update.exe" ${MODE} "$INSTDIR\versions" "$PLUGINSDIR\candidate"' $0
   IfErrors failed
   IntCmp $0 0 success
   failed:
-    MessageBox MB_OK|MB_ICONSTOP "Не удалось активировать выпуск. Проверьте подпись, доступность версии и запущенные копии приложения."
+    MessageBox MB_OK|MB_ICONSTOP "Не удалось активировать выпуск. Проверьте подпись, доступность версии и запущенные копии приложения." /SD IDOK
     SetErrorLevel 1
     Abort
   success:
@@ -84,7 +87,7 @@ Section "Uninstall"
     IfErrors failed
     IntCmp $0 0 success
   failed:
-    MessageBox MB_OK|MB_ICONSTOP "Не удалось завершить удаление. Закройте приложение, проверьте файлы поставки и повторите попытку."
+    MessageBox MB_OK|MB_ICONSTOP "Не удалось завершить удаление. Закройте приложение, проверьте файлы поставки и повторите попытку." /SD IDOK
     SetErrorLevel 1
     Abort
   success:
@@ -92,6 +95,7 @@ Section "Uninstall"
     DeleteRegKey HKCU "${RECORD}"
     Delete "$INSTDIR\nd-update.exe"
     Delete "$INSTDIR\nd-model.exe"
+    Delete "$INSTDIR\ThirdPartyNotices.txt"
     Delete "$INSTDIR\NetDoctor.ico"
     Delete "$INSTDIR\versions\updating.lock"
     RMDir "$INSTDIR\versions"

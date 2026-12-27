@@ -51,7 +51,7 @@ cargo build --locked --release --bins --example evaluate
 npm run tauri -- build --no-bundle
 python -m release.package --key .local/publisher.key --source target/release/netdoctor-desktop.exe --target windows-x86_64 --revision 1 --dest .local/win1
 python -m tests.updates --source target/release/netdoctor-desktop.exe --tool target/release/nd-update.exe --key .local/publisher.key
-makensis "/DOUTPUT=$PWD\.local\NetDoctor-Setup.exe" "/DBUNDLE=$PWD\.local\win1" "/DTOOLS=$PWD\target\release" "/DICON=$PWD\src-tauri\icons\icon.ico" /DMODE=test release/windows.nsi
+makensis /INPUTCHARSET UTF8 "/DOUTPUT=$PWD\.local\NetDoctor-Setup.exe" "/DBUNDLE=$PWD\.local\win1" "/DTOOLS=$PWD\target\release" "/DICON=$PWD\src-tauri\icons\icon.ico" /DMODE=test release/windows.nsi
 python -m release.catalog --root .local/installers --key .local/publisher.key --publisher "NetDoctor · локальный стенд" --file windows-x86_64 .local/NetDoctor-Setup.exe
 python -m release.catalog --root .local/installers --verify .local/publisher.hex
 ```
@@ -88,3 +88,13 @@ STORE=.local/versions
 Проверка охватывает обучение, установку трёх тестовых ревизий одного приложения, обрыв, порчу, повтор, откат, отзыв и удаление в отдельном каталоге. Затем она сравнивает предсказания, прогоняет переключатели и аудит. В отдельном исполняемом примере `webview` открывается невидимое окно с тем же интерфейсом и мостом команд. Сценарий нажимает «Пример E8», сверяет показанные числа и рекомендацию, повторно читает отчёт, проверяет отказ передачи и очищает временную историю. Команды наблюдения из примера отсутствуют в поставляемом клиенте. Разрешения ОС, подпись издателя и штатный деинсталлятор на чистой машине требуют отдельного испытания.
 
 Для расширенного прогона установите `ND_QUALIFY=1` перед вызовом. В CI он включён при ручном запуске и в ветках `qualification/`. Нужны свободные локальные порты 8711, 8712, 18711, 18712 и более часа непрерывной работы. Результат с платформой, версией и исходным коммитом попадает в сводку задания. См. [границы измерения](monitoring.md).
+
+## Испытание дистрибутива и передачи в CI
+
+При `ND_INSTALLERS=1` расширяется команда `python -m tests.native`. На macOS она создаёт и проверяет образ, сверяет подписанный каталог, подключает его только для чтения, копирует приложение в отдельный каталог, проверяет подпись и отключает образ. Два самостоятельных процесса проходят E8 перед удалением временной копии. Этот тест можно повторить локально. Копирование в системный Applications и проверка пользователем Gatekeeper остаются отдельными шагами.
+
+На Windows установка с `/S` разрешена в тесте только на новой одноразовой машине GitHub. Нужны NSIS 3.13 и WebView2 Runtime. Если уже есть программа, ярлык, запись установки или профиль, тест останавливается. Два установщика с разными номерами устанавливают одну тестовую программу в профиль исполнителя. После каждого проверяются реестр, файлы и автономный E8. Затем идёт откат и запуск штатного удаления с сохранением истории по умолчанию. Тест ждёт исчезновения каталога, ярлыка и регистрации. Выбор уничтожения локальных данных требует отдельной проверки на выделенном профиле.
+
+Для локальной проверки ND-08 после сборки `release` выполните `python -m pip install -r server/requirements.txt` и `python -m tests.native_transfer`. Нужны Google Chrome, готовый веб-интерфейс из `npm run build`, Node, свободный порт 8710 и бинарные файлы PostgreSQL. На Windows переменная `PGBIN` указывает на каталог с initdb.exe, pg_ctl.exe и createdb.exe. На macOS нужен pg_config в PATH. Не запускайте другие стенды одновременно. Тест создаёт базу с отдельным доступом по IPv4 loopback, проверяет каталог данных до назначения ролей и удаляет кластер после сверки квитанции. В CI его запускает `ND_TRANSFER=1`. Метка `release` здесь означает оптимизированную сборку консольного клиента. Сервер, роли, HTTP и очередь настоящие. Данные и система обращений тестовые. Условия публикации приложения остаются прежними.
+
+При подготовке к распространению добавьте в образ `--notices <путь>` для `release.macos` и в команду makensis параметр `/DNOTICES=<путь>` до имени сценария. Убедитесь, что файл ThirdPartyNotices.txt соответствует фактическому составу зависимостей.

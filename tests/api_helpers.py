@@ -6,23 +6,20 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
-import httpx
 import psycopg
 import pyotp
-import pytest
 from cryptography.fernet import Fernet
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from server.adapters import Vault
-from server.app import create
 from server.database import migrate
 from server.domain import Role
 from server.lifecycle import onboard
 
 
 def restricted(dsn, role="nd_api"):
-    if not os.getenv("ND_TEST_GROUPS"):
+    if not (os.getenv("ND_TEST_GROUPS") or os.getenv("ND_TEST_CLUSTER")):
         return dsn
     assert role in {"nd_api", "nd_delivery"}
     options = conninfo_to_dict(dsn).get("options", "")
@@ -36,13 +33,27 @@ def isolated(dsn, through=None):
     with psycopg.connect(dsn, autocommit=True) as conn:
         if not conn.info.dbname.endswith("_test"):
             raise ValueError("Используйте только отдельную БД с суффиксом _test")
+        cluster = os.getenv("ND_TEST_CLUSTER")
+        if cluster:
+            expected_data = Path(cluster)
+            actual_data = Path(conn.execute("SHOW data_directory").fetchone()[0])
+            if (
+                conn.info.host != "127.0.0.1"
+                or expected_data.name != "data"
+                or not expected_data.parent.name.startswith("nd-transfer-")
+                or not expected_data.samefile(actual_data)
+            ):
+                raise RuntimeError("Указан чужой кластер")
         conn.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
         try:
             active = make_conninfo(dsn, options=f"-c search_path={name}")
             assert migrate(active, through)
             assert not migrate(active, through)
-            if through is None and (expected := os.getenv("ND_TEST_GROUPS")):
-                if not expected.startswith("/tmp/nd-pg-") or conn.info.host != expected:
+            expected = os.getenv("ND_TEST_GROUPS")
+            if through is None and (expected or cluster):
+                if expected and (
+                    not expected.startswith("/tmp/nd-pg-") or conn.info.host != expected
+                ):
                     raise RuntimeError("Права меняются только во временном кластере тестов")
                 with psycopg.connect(active) as owner:
                     owner.execute((Path(__file__).parents[1] / "deploy/roles.sql").read_text())
@@ -54,15 +65,6 @@ def isolated(dsn, through=None):
             yield active
         finally:
             conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
-
-
-@pytest.fixture
-def database():
-    dsn = os.getenv("ND_TEST_DATABASE_URL")
-    if not dsn:
-        pytest.skip("Не задана ND_TEST_DATABASE_URL")
-    with isolated(dsn) as active:
-        yield active
 
 
 class Harness:
@@ -171,19 +173,3 @@ class Harness:
     def query(self, query, values=()):
         with psycopg.connect(self.dsn) as conn:
             return conn.execute(query, values).fetchall()
-
-
-@pytest.fixture
-async def api(database, tmp_path):
-    harness = Harness(database, tmp_path)
-    app = create(restricted(database), harness.key, lambda: harness.now)
-    async with (
-        app.router.lifespan_context(app),
-        httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app),
-            base_url="http://localhost/api/v1/",
-            headers={"X-ND-Client": "0.1.0"},
-        ) as client,
-    ):
-        harness.http = client
-        yield harness

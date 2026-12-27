@@ -11,6 +11,7 @@ from release.package import initialize
 from tests.budget import measure
 from tests.decisions import scenario
 from tests.first_signal import measurements
+from tests.installers import exercise
 from tests.updates import run
 
 
@@ -41,6 +42,9 @@ def main() -> None:
             "ND_MODEL_PUBLIC_KEY": (model / "public.hex").read_text(),
             "ND_MODEL_BUNDLE": str(model),
         }
+        if sys.platform == "darwin":
+            config = json.loads(Path("src-tauri/tauri.conf.json").read_bytes())
+            env["MACOSX_DEPLOYMENT_TARGET"] = config["bundle"]["macOS"]["minimumSystemVersion"]
         subprocess.run(
             ["cargo", "build", "--locked", "--release", "--bins", "--example", "evaluate"],
             check=True,
@@ -124,6 +128,12 @@ def main() -> None:
                 "source": os.environ.get("GITHUB_SHA", "local"),
             },
         )
+        if os.getenv("ND_INSTALLERS") == "1":
+            publish("Проверка комплекта установки", exercise(application, target, key))
+        if os.getenv("ND_TRANSFER") == "1":
+            from tests.native_transfer import verify
+
+            publish("Повтор разрешённой отправки после потери подтверждения", verify())
         if os.getenv("ND_QUALIFY") == "1":
             os.environ["ND_PROFILE"] = "release"
             latency = measurements()

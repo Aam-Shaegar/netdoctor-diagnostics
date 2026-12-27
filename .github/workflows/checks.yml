@@ -67,8 +67,17 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: python -m pip install -r ml/requirements.txt -r control/requirements.txt
+      - run: python -m pip install -r ml/requirements.txt -r server/requirements.txt
+      - if: runner.os == 'macOS'
+        run: |
+          brew install postgresql@18
+          echo "$(brew --prefix postgresql@18)/bin" >> "$GITHUB_PATH"
+      - if: runner.os == 'Windows'
+        run: choco install nsis --version=3.13.0 -y --no-progress
       - run: python -m tests.native
         timeout-minutes: 130
         env:
+          PYTHONUTF8: "1"
+          ND_INSTALLERS: "1"
+          ND_TRANSFER: "1"
           ND_QUALIFY: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/qualification/')) && '1' || '0' }}
