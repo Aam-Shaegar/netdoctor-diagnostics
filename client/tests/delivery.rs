@@ -11,10 +11,20 @@ use uuid::Uuid;
 #[derive(Default)]
 struct Interrupt {
     online: Cell<bool>,
+    changed: Cell<bool>,
+    replacement: RefCell<Option<Receipt>>,
     operations: RefCell<Vec<Vec<u8>>>,
 }
 
 impl ReportSender for Interrupt {
+    fn origin(&self) -> &str {
+        if self.changed.get() {
+            "https://other.example.org/"
+        } else {
+            "https://service.example.org/"
+        }
+    }
+
     fn send(&self, body: &Envelope) -> Result<Receipt> {
         self.operations
             .borrow_mut()
@@ -22,7 +32,9 @@ impl ReportSender for Interrupt {
         self.locate(body.key, &body.revoke_key)
     }
     fn locate(&self, id: Uuid, _: &str) -> Result<Receipt> {
-        if self.online.get() {
+        if let Some(value) = self.replacement.borrow().clone() {
+            Ok(value)
+        } else if self.online.get() {
             Ok(Receipt {
                 id,
                 status: "linked".into(),
@@ -116,6 +128,68 @@ fn nd07_expiry_offline_and_new_consent() {
 }
 
 #[test]
+fn changing_recipient_blocks_retries_lookups_and_withdrawals() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("history");
+    let key = LocalKey::PrivateFile(dir.path().join("key"));
+    let sender = Interrupt::default();
+    let mut db = LocalDb::open(&path).unwrap();
+    let a = sample(&mut db);
+    let b = sample(&mut db);
+    let mut queue = Delivery {
+        store: &mut db,
+        seal: &key,
+        sender: &sender,
+        now: 100,
+    };
+    sender.online.set(true);
+    let confirmed = queue.enqueue(a, code(), true, false).unwrap();
+    sender.online.set(false);
+    let pending = queue.enqueue(b, code(), true, false).unwrap();
+    drop(db);
+    let disk = std::fs::read(&path).unwrap();
+    assert!(
+        !disk
+            .windows(sender.origin().len())
+            .any(|s| s == sender.origin().as_bytes())
+    );
+    let mut db = LocalDb::open(&path).unwrap();
+    sender.changed.set(true);
+    sender.online.set(true);
+    let mut next = Delivery {
+        store: &mut db,
+        seal: &key,
+        sender: &sender,
+        now: 5101,
+    };
+    assert!(matches!(next.resume(), Err(Fault::Recipient)));
+    assert_eq!(sender.operations.borrow().len(), 2);
+    assert!(matches!(next.locate(pending.id), Err(Fault::Recipient)));
+    assert!(matches!(
+        next.withdraw(pending.id, true),
+        Err(Fault::Recipient)
+    ));
+    assert!(matches!(
+        next.withdraw(confirmed.id, false),
+        Err(Fault::Recipient)
+    ));
+    assert!(matches!(
+        next.withdraw(confirmed.id, true),
+        Err(Fault::Recipient)
+    ));
+    assert!(next.resume().unwrap().is_none());
+    sender.changed.set(false);
+    assert_eq!(
+        next.locate(pending.id).unwrap().state,
+        DeliveryState::Linked
+    );
+    assert_eq!(
+        next.withdraw(confirmed.id, true).unwrap().state,
+        DeliveryState::Erased
+    );
+}
+
+#[test]
 fn nd08_restart_replays_identical_body_and_erases() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("history");
@@ -195,6 +269,87 @@ fn cancellation_and_history_delete_stop_delivery() {
         );
     }
     assert_eq!(sender.operations.borrow().len(), 2);
+}
+
+#[test]
+fn legacy_queue_without_recipient_cannot_leave_the_device() {
+    let dir = tempdir().unwrap();
+    let mut db = LocalDb::open(&dir.path().join("history")).unwrap();
+    let key = LocalKey::PrivateFile(dir.path().join("key"));
+    let sender = Interrupt::default();
+    let summary = sample(&mut db);
+    let initial = Delivery {
+        store: &mut db,
+        seal: &key,
+        sender: &sender,
+        now: 100,
+    }
+    .enqueue(summary, code(), true, false)
+    .unwrap();
+    let mut old = db.parcel(initial.id).unwrap();
+    let body = sender.operations.borrow()[0].clone();
+    let message: Envelope = serde_json::from_slice(&body).unwrap();
+    old.proof = Some(key.seal(initial.id, message.revoke_key.as_bytes()).unwrap());
+    old.payload = Some(key.seal(initial.id, &body).unwrap());
+    db.update(&old, &initial).unwrap();
+    sender.online.set(true);
+    let mut queue = Delivery {
+        store: &mut db,
+        seal: &key,
+        sender: &sender,
+        now: 5100,
+    };
+    assert!(matches!(queue.resume(), Err(Fault::Recipient)));
+    assert!(matches!(queue.locate(initial.id), Err(Fault::Recipient)));
+    assert!(matches!(
+        queue.withdraw(initial.id, true),
+        Err(Fault::Recipient)
+    ));
+    assert_eq!(sender.operations.borrow().len(), 1);
+    let remaining = db.parcel(initial.id).unwrap();
+    assert!(remaining.payload.is_none() && remaining.proof.is_some());
+    assert_eq!(remaining.details.state, DeliveryState::Unconfirmed);
+}
+
+#[test]
+fn invalid_receipts_cannot_extend_access_or_confirm_a_transfer() {
+    let dir = tempdir().unwrap();
+    let mut db = LocalDb::open(&dir.path().join("history")).unwrap();
+    let key = LocalKey::PrivateFile(dir.path().join("key"));
+    let sender = Interrupt::default();
+    let id = Uuid::new_v4();
+    for (response_id, expires_ms, status, expected) in [
+        (id, 100, "linked", DeliveryState::Queued),
+        (id, 15 * LOCAL_TTL, "linked", DeliveryState::Queued),
+        (Uuid::nil(), LOCAL_TTL, "linked", DeliveryState::Queued),
+        (id, LOCAL_TTL, "unknown", DeliveryState::Queued),
+        (
+            id,
+            14 * LOCAL_TTL + 100 + CODE_LIFETIME,
+            "revoked",
+            DeliveryState::Revoked,
+        ),
+    ] {
+        let summary = sample(&mut db);
+        sender.replacement.replace(Some(Receipt {
+            id: response_id,
+            expires_ms,
+            status: status.to_owned(),
+        }));
+        let outcome = Delivery {
+            store: &mut db,
+            seal: &key,
+            sender: &sender,
+            now: 100,
+        }
+        .enqueue(summary, code(), true, false)
+        .unwrap();
+        assert_eq!(outcome.state, expected);
+        assert_eq!(
+            outcome.receipt.is_some(),
+            expected == DeliveryState::Revoked
+        );
+    }
 }
 
 #[test]

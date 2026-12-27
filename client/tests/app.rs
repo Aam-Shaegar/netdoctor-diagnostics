@@ -38,6 +38,7 @@ fn pause_and_stop_do_not_collect() {
         radio: false,
         gateway: false,
     };
+    assert_eq!(device.execute(Request::State).unwrap()["lab"], true);
     device.execute(Request::Begin { settings }).unwrap();
     assert!(device.execute(Request::Begin { settings }).is_err());
     device.tick();

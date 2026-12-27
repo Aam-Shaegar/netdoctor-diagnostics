@@ -11,6 +11,7 @@ fn no_arbitrary_plaintext_or_redirect_target() {
         "https://a.example.org/other",
         "file:///tmp",
         "https://u@localhost",
+        "http://localhost:0",
     ] {
         assert!(endpoint(bad).is_err());
     }
@@ -19,7 +20,8 @@ fn no_arbitrary_plaintext_or_redirect_target() {
 #[test]
 fn basic_without_icmp_or_radio() {
     let mut device = SystemInterface::default();
-    let mut probes = Probes::configured(&device).unwrap();
+    let (mut probes, _) = Probes::configured(&device).unwrap();
+    assert!(probes.local_only(), "Для теста нужна сборка стенда");
     let link = device.connection(false);
     assert_eq!(link.radio_dbm, Err(Missing::Denied));
     let observation = probes

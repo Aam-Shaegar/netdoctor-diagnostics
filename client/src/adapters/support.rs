@@ -1,4 +1,4 @@
-use super::{endpoint, http};
+use super::http;
 use crate::domain::*;
 use crate::service::{Envelope, ReportSender};
 use reqwest::{
@@ -9,7 +9,7 @@ use std::io::Read;
 use std::time::Duration;
 use uuid::Uuid;
 
-pub struct Support(Url);
+pub struct Support(pub(super) Url);
 
 fn response(request: RequestBuilder) -> Result<Response> {
     let reply = request.send().map_err(|_| Fault::Unavailable)?;
@@ -34,14 +34,6 @@ fn receipt(request: RequestBuilder) -> Result<Receipt> {
 }
 
 impl Support {
-    pub fn configured() -> Result<Self> {
-        endpoint(option_env!("ND_SERVER").unwrap_or("http://127.0.0.1:8710")).map(Self)
-    }
-
-    pub fn origin(&self) -> &str {
-        self.0.as_str()
-    }
-
     fn url(&self, route: &str) -> Url {
         let mut url = self.0.clone();
         url.set_path(&format!("api/v1/{route}"));
@@ -50,6 +42,10 @@ impl Support {
 }
 
 impl ReportSender for Support {
+    fn origin(&self) -> &str {
+        self.0.as_str()
+    }
+
     fn send(&self, body: &Envelope) -> Result<Receipt> {
         let request = http(Duration::from_secs(4))?
             .post(self.url("reports"))

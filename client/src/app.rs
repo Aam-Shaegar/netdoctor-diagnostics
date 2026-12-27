@@ -43,16 +43,17 @@ impl Desktop {
         std::fs::create_dir_all(path).map_err(|_| Fault::Storage)?;
         let clock = DeviceClock::default();
         let interface = SystemInterface::default();
+        let (probes, support) = Probes::configured(&interface)?;
         let mut db = LocalDb::open(&path.join("history.sqlite"))?;
         let recovered = db.recover(clock.utc_ms())?;
         Ok(Self {
-            support: Support::configured()?,
+            support,
             key,
             preview: None,
             retry_ms: Some(0),
             registry: path.join("models"),
             clock,
-            probes: Probes::configured(&interface)?,
+            probes,
             interface,
             db,
             active: None,

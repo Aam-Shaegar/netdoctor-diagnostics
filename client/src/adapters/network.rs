@@ -1,4 +1,4 @@
-use super::SystemInterface;
+use super::{SystemInterface, support::Support};
 use crate::domain::*;
 use crate::service::{LOAD_BYTES, MeasurementSource, RecordObservation};
 use reqwest::{Url, blocking::Client, redirect::Policy};
@@ -10,10 +10,14 @@ use std::time::{Duration, Instant};
 
 const LIGHT_TIMEOUT: Duration = Duration::from_millis(1500);
 
+fn local(url: &Url) -> bool {
+    matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
+}
+
 pub fn endpoint(value: &str) -> Result<Url> {
     let url = Url::parse(value).map_err(|_| Fault::Invalid)?;
-    let local = matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
-    if !(url.scheme() == "https" || (local && url.scheme() == "http"))
+    if !(url.scheme() == "https" || (local(&url) && url.scheme() == "http"))
+        || url.port() == Some(0)
         || !url.username().is_empty()
         || url.password().is_some()
         || url.path() != "/"
@@ -87,30 +91,45 @@ fn merge(left: Health, right: Health) -> Health {
     }
 }
 
+fn destinations(alpha: &str, beta: &str, server: &str) -> Result<([Url; 2], Support)> {
+    let a = endpoint(alpha)?;
+    let b = endpoint(beta)?;
+    let service = endpoint(server)?;
+    if local(&a) != local(&b)
+        || local(&a) != local(&service)
+        || a == b
+        || a == service
+        || b == service
+        || (!local(&a) && a.host() == b.host())
+    {
+        return Err(Fault::Invalid);
+    }
+    Ok(([a, b], Support(service)))
+}
+
 impl Probes {
-    pub fn configured(network: &SystemInterface) -> Result<Self> {
-        let mut points = [
-            endpoint(option_env!("ND_ALPHA").unwrap_or("http://localhost:8711"))?,
-            endpoint(option_env!("ND_BETA").unwrap_or("http://127.0.0.1:8712"))?,
-        ];
-        if points[0] == points[1] {
-            return Err(Fault::Invalid);
-        }
+    pub fn configured(network: &SystemInterface) -> Result<(Self, Support)> {
+        let (mut points, support) = destinations(
+            option_env!("ND_ALPHA").unwrap_or("http://localhost:8711"),
+            option_env!("ND_BETA").unwrap_or("http://127.0.0.1:8712"),
+            option_env!("ND_SERVER").unwrap_or("http://127.0.0.1:8710"),
+        )?;
         for point in &mut points {
             point.set_path("v1/ping");
         }
-        Ok(Self {
-            network: network.clone(),
-            client: http(LIGHT_TIMEOUT)?,
-            points,
-            resolver: None,
-        })
+        Ok((
+            Self {
+                network: network.clone(),
+                client: http(LIGHT_TIMEOUT)?,
+                points,
+                resolver: None,
+            },
+            support,
+        ))
     }
 
     pub fn local_only(&self) -> bool {
-        self.points
-            .iter()
-            .any(|url| matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")))
+        self.points.iter().all(local)
     }
 
     fn resolve(&mut self) -> Resolution {
@@ -247,6 +266,30 @@ impl MeasurementSource for Probes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn separate_lab_points_and_recipient() {
+        let first = "http://localhost:8711";
+        let second = "http://127.0.0.1:8712";
+        let lab = "http://127.0.0.1:8710";
+        let a = "https://a.example.org";
+        let b = "https://b.example.org";
+        let care = "https://service.example.org";
+        assert!(destinations(first, second, lab).is_ok());
+        assert!(destinations(a, b, care).is_ok());
+        for (one, two, service) in [
+            (first, b, lab),
+            (a, second, care),
+            (a, b, lab),
+            (first, second, care),
+            (first, second, first),
+            (a, b, b),
+            (a, a, care),
+            (a, "https://a.example.org:8443", care),
+        ] {
+            assert!(destinations(one, two, service).is_err());
+        }
+    }
 
     #[test]
     fn nd03_expiry_conflict_and_healthy_peer() {

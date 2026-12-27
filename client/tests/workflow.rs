@@ -84,6 +84,10 @@ impl EpisodeStore for Memory {
 
 struct Sender(Cell<u32>);
 impl ReportSender for Sender {
+    fn origin(&self) -> &str {
+        "https://service.example.org/"
+    }
+
     fn send(&self, _: &Envelope) -> Result<Receipt> {
         self.0.set(self.0.get() + 1);
         Err(Fault::Unavailable)

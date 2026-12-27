@@ -1,10 +1,18 @@
 use super::{CODE_LIFETIME, Envelope, ReportSender, ShareReport};
 use crate::domain::*;
 use crate::ports::{DeliveryStore, QueueSeal};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
 const RECEIPT_LIMIT: u64 = 14 * LOCAL_TTL;
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Addressed<T> {
+    recipient: String,
+    value: T,
+}
 
 pub struct Delivery<'a> {
     pub store: &'a mut dyn DeliveryStore,
@@ -14,6 +22,31 @@ pub struct Delivery<'a> {
 }
 
 impl Delivery<'_> {
+    fn protect<T: Serialize>(&self, id: Uuid, value: &T) -> Result<Vec<u8>> {
+        let local = Addressed {
+            recipient: self.sender.origin().to_owned(),
+            value,
+        };
+        let raw = Zeroizing::new(serde_json::to_vec(&local).map_err(|_| Fault::Invalid)?);
+        self.seal.seal(id, &raw)
+    }
+
+    fn read<T: DeserializeOwned>(&self, id: Uuid, data: &[u8]) -> Result<T> {
+        let bytes = Zeroizing::new(self.seal.open(id, data)?);
+        let local: Addressed<T> = serde_json::from_slice(&bytes).map_err(|_| Fault::Recipient)?;
+        if local.recipient != self.sender.origin() {
+            return Err(Fault::Recipient);
+        }
+        Ok(local.value)
+    }
+
+    fn accepts(&self, receipt: &Receipt, previous: &Transfer) -> bool {
+        matches!(receipt.status.as_str(), "linked" | "revoked")
+            && !receipt.id.is_nil()
+            && receipt.expires_ms > self.now
+            && receipt.expires_ms <= previous.deadline_ms.saturating_add(RECEIPT_LIMIT)
+    }
+
     pub fn enqueue(
         &mut self,
         summary: Summary,
@@ -60,8 +93,8 @@ impl Delivery<'_> {
                 state: DeliveryState::Queued,
                 receipt: None,
             },
-            proof: Some(self.seal.seal(key, envelope.revoke_key.as_bytes())?),
-            payload: Some(self.seal.seal(key, &raw)?),
+            proof: Some(self.protect(key, &envelope.revoke_key)?),
+            payload: Some(self.protect(key, &envelope)?),
         };
         self.store.insert(&item)?;
         self.send(item)
@@ -76,11 +109,14 @@ impl Delivery<'_> {
         {
             return Err(Fault::Grant);
         }
-        let bytes = Zeroizing::new(
-            self.seal
-                .open(id, item.payload.as_deref().ok_or(Fault::Storage)?)?,
-        );
-        let body: Envelope = serde_json::from_slice(&bytes).map_err(|_| Fault::Storage)?;
+        let body: Envelope = match self.read(id, item.payload.as_deref().ok_or(Fault::Storage)?) {
+            Err(Fault::Recipient) => {
+                item.stop(DeliveryState::Unconfirmed);
+                self.store.update(&item, &previous)?;
+                return Err(Fault::Recipient);
+            }
+            result => result?,
+        };
         if body.key != id
             || body.summary.session != previous.session
             || body.permission.expires_ms != previous.deadline_ms
@@ -95,9 +131,7 @@ impl Delivery<'_> {
         })
         .run(&body)
         {
-            Ok(receipt) if receipt.status == "linked" && receipt.expires_ms > self.now => {
-                item.confirm(receipt)
-            }
+            Ok(receipt) if self.accepts(&receipt, &previous) => item.confirm(receipt),
             Err(Fault::Grant | Fault::Consent | Fault::Invalid) => {
                 item.stop(DeliveryState::Rejected);
                 item.details.expires_ms = self.now + LOCAL_TTL;
@@ -128,11 +162,10 @@ impl Delivery<'_> {
     }
 
     fn proof(&self, item: &Parcel) -> Result<Zeroizing<String>> {
-        let raw = self.seal.open(
+        let key: String = self.read(
             item.details.id,
             item.proof.as_deref().ok_or(Fault::NotFound)?,
         )?;
-        let key = String::from_utf8(raw).map_err(|_| Fault::Storage)?;
         if key.len() != 64 || !key.bytes().all(|c| c.is_ascii_hexdigit()) {
             return Err(Fault::Key);
         }
@@ -142,17 +175,17 @@ impl Delivery<'_> {
     pub fn locate(&mut self, id: Uuid) -> Result<Transfer> {
         let mut item = self.store.parcel(id)?;
         let previous = item.details.clone();
-        if previous.state != DeliveryState::Unconfirmed {
+        if self.now >= previous.expires_ms || previous.state != DeliveryState::Unconfirmed {
             return Err(Fault::Invalid);
         }
         let key = self.proof(&item)?;
         match self.sender.locate(id, &key) {
-            Ok(receipt) => item.confirm(receipt),
+            Ok(receipt) if self.accepts(&receipt, &previous) => item.confirm(receipt),
             Err(Fault::NotFound) if previous.deadline_ms <= self.now => {
                 item.stop(DeliveryState::Rejected);
                 item.details.expires_ms = self.now + LOCAL_TTL;
             }
-            Err(_) => return Err(Fault::Remote),
+            Err(_) | Ok(_) => return Err(Fault::Remote),
         }
         self.store.update(&item, &previous)?;
         Ok(item.details)
@@ -160,6 +193,9 @@ impl Delivery<'_> {
 
     pub fn withdraw(&mut self, id: Uuid, erase: bool) -> Result<Transfer> {
         let mut item = self.store.parcel(id)?;
+        if self.now >= item.details.expires_ms {
+            return Err(Fault::NotFound);
+        }
         if item.details.state == DeliveryState::Queued {
             let previous = item.details.clone();
             item.stop(DeliveryState::Unconfirmed);

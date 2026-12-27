@@ -44,6 +44,10 @@ pub enum Fault {
     Key,
     #[error("Не удалось подтвердить действие на сервере. Проверьте связь и повторите запрос")]
     Remote,
+    #[error(
+        "Не удалось подтвердить прежнего получателя. Повтор остановлен. Уточните статус у поддержки по номеру заявки"
+    )]
+    Recipient,
 }
 
 pub type Result<T> = std::result::Result<T, Fault>;
@@ -310,6 +314,7 @@ pub struct Permission {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct Receipt {
     pub id: Uuid,
     pub expires_ms: u64,
