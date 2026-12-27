@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
-from ..domain import Actor, Case, Grant, Receipt, Rejected, Role, StoredReport, Unsealed
+from ..domain import Actor, Case, Grant, Receipt, Rejected, Role, Staff, StoredReport, Unsealed
 from ..ports import DatabasePort, Protection, Transaction
 from .observations import observe
 
@@ -40,18 +40,23 @@ class Service:
             staff = tx.login(organization, login, self.vault.digest("credential", credential))
             if not staff:
                 raise Rejected(401, "invalid_credentials")
-            stepped_until = None
-            if staff.role in (Role.ADMIN, Role.SUPERVISOR) or otp:
-                step = self.vault.verify_factor(staff.factor, otp or "", now)
-                if step is None or not tx.use_step(staff.org, staff.user, step):
-                    raise Rejected(401, "invalid_factor")
-                stepped_until = now + timedelta(minutes=5)
-            token = secrets.token_urlsafe(32)
-            actor = Actor(staff.org, staff.user, staff.role, uuid4(), stepped_until)
-            until = now + timedelta(hours=8)
-            integration = bool(tx.partner(actor.org))
-            tx.start_session(actor, self.vault.digest("session", token), until)
-            tx.audit(actor.org, actor.user, "session.created", actor.session)
+            return self.start(tx, staff, otp, now)
+
+    def start(
+        self, tx: Transaction, staff: Staff, otp: str | None, now: datetime
+    ) -> dict[str, Any]:
+        stepped_until = None
+        if staff.require_otp or staff.role in (Role.ADMIN, Role.SUPERVISOR) or otp:
+            step = self.vault.verify_factor(staff.factor, otp or "", now)
+            if step is None or not tx.use_step(staff.org, staff.user, step):
+                raise Rejected(401, "invalid_factor")
+            stepped_until = now + timedelta(minutes=5)
+        token = secrets.token_urlsafe(32)
+        actor = Actor(staff.org, staff.user, staff.role, uuid4(), stepped_until)
+        until = now + timedelta(hours=8)
+        integration = bool(tx.partner(actor.org))
+        tx.start_session(actor, self.vault.digest("session", token), until)
+        tx.audit(actor.org, actor.user, "session.created", actor.session)
         return {
             "token": token,
             "integration": integration,

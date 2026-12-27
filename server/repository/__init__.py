@@ -8,13 +8,14 @@ from ..domain import Actor, Case, Grant, Receipt, Rejected, Role, Staff, StoredR
 from .accounting import Accounting
 from .dispatch import DispatchQueries
 from .operations import OperationsQueries
+from .team import TeamQueries
 
 
 def millis(when: datetime) -> int:
     return int(when.timestamp() * 1000)
 
 
-class Queries(Accounting, DispatchQueries, OperationsQueries):
+class Queries(Accounting, DispatchQueries, OperationsQueries, TeamQueries):
     def __init__(self, conn: psycopg.Connection[tuple[Any, ...]], bound: UUID | None = None):
         self.conn = conn
         self.bound = bound
@@ -50,12 +51,12 @@ class Queries(Accounting, DispatchQueries, OperationsQueries):
 
     def login(self, org: str, name: str, proof: bytes) -> Staff | None:
         row = self.conn.execute(
-            "SELECT s.org,s.id,s.role,s.factor FROM staff s JOIN organizations o ON o.id=s.org "
+            "SELECT s.org,s.id,s.role,s.factor,o.require_otp FROM staff s JOIN organizations o ON o.id=s.org "
             "WHERE o.slug=%s AND s.login=%s AND s.credential=%s AND s.enabled AND o.enabled "
-            "AND (%s::uuid IS NULL OR s.org=%s) FOR UPDATE OF s FOR KEY SHARE OF o",
+            "AND (%s::uuid IS NULL OR s.org=%s) FOR UPDATE OF s FOR SHARE OF o",
             (org, name, proof, self.bound, self.bound),
         ).fetchone()
-        return Staff(row[0], row[1], Role(row[2]), row[3]) if row else None
+        return Staff(row[0], row[1], Role(row[2]), row[3], row[4]) if row else None
 
     def use_step(self, org: UUID, user: UUID, counter: int) -> bool:
         return (
@@ -296,6 +297,7 @@ class Queries(Accounting, DispatchQueries, OperationsQueries):
             "(SELECT 1 FROM receipts r WHERE r.grant_id=g.id)",
             (now,),
         )
+        self.conn.execute("SELECT purge_invitations()")
         self.conn.execute("DELETE FROM review_permits WHERE expires_at<=%s", (now,))
         self.conn.execute("DELETE FROM cancelled_operations WHERE expires_at<=%s", (now,))
         return removed

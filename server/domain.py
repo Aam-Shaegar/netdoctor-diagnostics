@@ -74,6 +74,25 @@ class Staff:
     user: UUID
     role: Role
     factor: bytes
+    require_otp: bool
+
+
+@dataclass(frozen=True)
+class Invitation:
+    id: UUID
+    login: str
+    role: Role
+    nodes: list[str]
+    expires: datetime
+
+
+@dataclass(frozen=True)
+class Pending:
+    id: UUID
+    login: str
+    role: Role
+    expires: datetime
+    factor: bytes | None
 
 
 @dataclass(frozen=True)

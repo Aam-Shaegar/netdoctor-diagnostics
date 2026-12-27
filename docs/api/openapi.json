@@ -1,6 +1,54 @@
 {
   "components": {
     "schemas": {
+      "AccessPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "require_otp": {
+            "title": "Require Otp",
+            "type": "boolean"
+          },
+          "revision": {
+            "maximum": 2000000000.0,
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "require_otp"
+        ],
+        "title": "AccessPolicy",
+        "type": "object"
+      },
+      "Activation": {
+        "additionalProperties": false,
+        "properties": {
+          "credential": {
+            "pattern": "^[a-zA-Z0-9_-]{43}$",
+            "title": "Credential",
+            "type": "string"
+          },
+          "organization": {
+            "pattern": "^[a-z0-9_-]{2,40}$",
+            "title": "Organization",
+            "type": "string"
+          },
+          "otp": {
+            "pattern": "^[0-9]{6}$",
+            "title": "Otp",
+            "type": "string"
+          }
+        },
+        "required": [
+          "otp",
+          "organization",
+          "credential"
+        ],
+        "title": "Activation",
+        "type": "object"
+      },
       "Advice": {
         "additionalProperties": false,
         "properties": {
@@ -402,6 +450,36 @@
         "title": "ComparisonGroup",
         "type": "object"
       },
+      "Confirmation": {
+        "additionalProperties": false,
+        "properties": {
+          "otp": {
+            "pattern": "^[0-9]{6}$",
+            "title": "Otp",
+            "type": "string"
+          }
+        },
+        "required": [
+          "otp"
+        ],
+        "title": "Confirmation",
+        "type": "object"
+      },
+      "Confirmed": {
+        "additionalProperties": false,
+        "properties": {
+          "stepped_until": {
+            "format": "date-time",
+            "title": "Stepped Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stepped_until"
+        ],
+        "title": "Confirmed",
+        "type": "object"
+      },
       "Credentials": {
         "additionalProperties": false,
         "properties": {
@@ -626,6 +704,70 @@
           "enabled"
         ],
         "title": "Employee",
+        "type": "object"
+      },
+      "Enrollment": {
+        "additionalProperties": false,
+        "properties": {
+          "credential": {
+            "pattern": "^[a-zA-Z0-9_-]{43}$",
+            "title": "Credential",
+            "type": "string"
+          },
+          "expires": {
+            "format": "date-time",
+            "title": "Expires",
+            "type": "string"
+          },
+          "factor": {
+            "pattern": "^[A-Z2-7]{32}$",
+            "title": "Factor",
+            "type": "string"
+          },
+          "login": {
+            "pattern": "^[a-z0-9_-]{2,40}$",
+            "title": "Login",
+            "type": "string"
+          },
+          "organization": {
+            "pattern": "^[a-z0-9_-]{2,40}$",
+            "title": "Organization",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "organization",
+          "login",
+          "role",
+          "credential",
+          "factor",
+          "expires"
+        ],
+        "title": "Enrollment",
+        "type": "object"
+      },
+      "EnrollmentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "pattern": "^[a-zA-Z0-9_-]{43}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "organization": {
+            "pattern": "^[a-z0-9_-]{2,40}$",
+            "title": "Organization",
+            "type": "string"
+          }
+        },
+        "required": [
+          "organization",
+          "code"
+        ],
+        "title": "EnrollmentRequest",
         "type": "object"
       },
       "Envelope": {
@@ -1049,6 +1191,88 @@
         "title": "Interval",
         "type": "object"
       },
+      "InvitationCreated": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "pattern": "^[a-zA-Z0-9_-]{43}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "expires": {
+            "format": "date-time",
+            "title": "Expires",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "login": {
+            "pattern": "^[a-z0-9_-]{2,40}$",
+            "title": "Login",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "enum": [
+                "alpha",
+                "beta"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "title": "Nodes",
+            "type": "array"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "login",
+          "role",
+          "nodes",
+          "id",
+          "expires",
+          "code"
+        ],
+        "title": "InvitationCreated",
+        "type": "object"
+      },
+      "InvitationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "login": {
+            "pattern": "^[a-z0-9_-]{2,40}$",
+            "title": "Login",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "enum": [
+                "alpha",
+                "beta"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "title": "Nodes",
+            "type": "array"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "login",
+          "role",
+          "nodes"
+        ],
+        "title": "InvitationRequest",
+        "type": "object"
+      },
       "Invoice": {
         "additionalProperties": false,
         "properties": {
@@ -1393,6 +1617,55 @@
           "label_allowed"
         ],
         "title": "OutcomeResult",
+        "type": "object"
+      },
+      "PendingInvitation": {
+        "additionalProperties": false,
+        "properties": {
+          "claimed": {
+            "title": "Claimed",
+            "type": "boolean"
+          },
+          "expires": {
+            "format": "date-time",
+            "title": "Expires",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "login": {
+            "pattern": "^[a-z0-9_-]{2,40}$",
+            "title": "Login",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "enum": [
+                "alpha",
+                "beta"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "title": "Nodes",
+            "type": "array"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "login",
+          "role",
+          "nodes",
+          "id",
+          "expires",
+          "claimed"
+        ],
+        "title": "PendingInvitation",
         "type": "object"
       },
       "Permission": {
@@ -2279,6 +2552,27 @@
         ],
         "title": "Summary",
         "type": "object"
+      },
+      "TeamInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "invitations": {
+            "items": {
+              "$ref": "#/components/schemas/PendingInvitation"
+            },
+            "title": "Invitations",
+            "type": "array"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/AccessPolicy"
+          }
+        },
+        "required": [
+          "policy",
+          "invitations"
+        ],
+        "title": "TeamInfo",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -2729,6 +3023,122 @@
         "summary": "Preview"
       }
     },
+    "/api/v1/enrollments/activate": {
+      "post": {
+        "operationId": "activate_api_v1_enrollments_activate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Activation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Activate"
+      }
+    },
+    "/api/v1/enrollments/begin": {
+      "post": {
+        "operationId": "enroll_api_v1_enrollments_begin_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrollment"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Enroll"
+      }
+    },
     "/api/v1/incidents": {
       "get": {
         "operationId": "network_api_v1_incidents_get",
@@ -3090,6 +3500,127 @@
           }
         ],
         "summary": "Retry"
+      }
+    },
+    "/api/v1/invitations": {
+      "post": {
+        "operationId": "issue_invitation_api_v1_invitations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Issue Invitation"
+      }
+    },
+    "/api/v1/invitations/{invite}": {
+      "delete": {
+        "operationId": "withdraw_api_v1_invitations__invite__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invite",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Invite",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Withdraw"
       }
     },
     "/api/v1/quality": {
@@ -3699,6 +4230,69 @@
         "summary": "Login"
       }
     },
+    "/api/v1/sessions/confirm": {
+      "post": {
+        "operationId": "confirm_api_v1_sessions_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Confirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Confirmed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm"
+      }
+    },
     "/api/v1/settings": {
       "get": {
         "operationId": "settings_api_v1_settings_get",
@@ -3886,6 +4480,120 @@
           }
         ],
         "summary": "Employee"
+      }
+    },
+    "/api/v1/team": {
+      "get": {
+        "operationId": "team_api_v1_team_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Team"
+      },
+      "put": {
+        "operationId": "policy_api_v1_team_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessPolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Policy"
       }
     },
     "/downloads/{file}": {

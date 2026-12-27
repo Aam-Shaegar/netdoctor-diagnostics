@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { execFileSync } from "node:child_process";
 import { chromium } from "playwright-core";
 
-const { origin, auth, sample } = JSON.parse(readFileSync(0, "utf8"));
+const { origin, auth, sample, epoch, python } = JSON.parse(
+  readFileSync(0, "utf8"),
+);
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const context = await browser.newContext({
   locale: "ru-RU",
@@ -63,6 +66,10 @@ async function logout() {
 let step = "Вход";
 try {
   await page.goto(origin + "/portal/");
+  const notice = await context.request.get(
+    origin + "/portal/ThirdPartyNotices.txt",
+  );
+  assert.ok((await notice.text()).includes("Kazuhiko Arase"));
   await seen("Вход в кабинет");
   await capture("login");
   await login("agent");
@@ -223,7 +230,83 @@ try {
   await click("Сохранить параметры");
   await click("Применить изменения");
   await seen("Настройки организации сохранены.");
+  assert.equal(
+    await page.getByRole("heading", { name: "Параметры организации" }).count(),
+    1,
+  );
+  assert.equal(await btn("Применить изменения").count(), 0);
   await capture("admin");
+  step = "Настройка команды";
+  await click("Команда");
+  await seen("Пригласить сотрудника");
+  await click("Обязать всех вводить код");
+  await click("Применить правило");
+  await seen("Требования ко входу изменены.");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await capture("team");
+  await input("invite_login").fill("discard");
+  await click("Создать приглашение");
+  await seen("Одноразовое приглашение");
+  await click("Отозвать");
+  await seen("Приглашение отозвано.");
+  await input("invite_login").fill("new-agent");
+  await click("Создать приглашение");
+  await seen("Одноразовое приглашение");
+  const invitation = await page
+    .getByLabel("код приглашения", { exact: true })
+    .inputValue();
+  await click("Скрыть код");
+  step = "Активация";
+  const guest = await browser.newPage({
+    locale: "ru-RU",
+    viewport: { width: 360, height: 800 },
+  });
+  guest.setDefaultTimeout(7500);
+  guest.on("pageerror", (error) => issues.push(error.name));
+  guest.on("request", (r) => {
+    if (new URL(r.url()).origin !== origin || r.url().includes(invitation))
+      issues.push("unsafe");
+  });
+  await guest.goto(origin + "/portal/");
+  await guest.getByRole("button", { name: "Принять приглашение" }).click();
+  await guest.waitForFunction(
+    () => document.querySelector('input[name="organization"]')?.readOnly,
+  );
+  await guest.getByLabel("Код приглашения").fill(invitation);
+  await guest.getByRole("button", { name: "Получить ключ" }).click();
+  await guest.getByRole("img", { name: /QR-код/ }).waitFor();
+  await guest.getByRole("button", { name: "Ввести секрет вручную" }).click();
+  const factor = await guest
+    .getByLabel("секрет второго фактора", { exact: true })
+    .inputValue();
+  const otp = execFileSync(
+    python,
+    [
+      "-c",
+      "import json,sys,pyotp; x=json.load(sys.stdin); print(pyotp.TOTP(x['factor']).at(x['epoch']))",
+    ],
+    { input: JSON.stringify({ factor, epoch }), encoding: "utf8" },
+  ).trim();
+  assert.ok(
+    await guest.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await guest.getByLabel("Код второго фактора").fill(otp);
+  await guest.locator('[name="saved"]').check();
+  await guest.getByRole("button", { name: "Активировать и войти" }).click();
+  await guest.getByText("Создайте первое обращение", { exact: true }).waitFor();
+  assert.equal(
+    await guest.evaluate(() => localStorage.length + sessionStorage.length),
+    0,
+  );
+  await guest.getByRole("button", { name: "Выйти" }).click();
+  await guest.close();
+  await click("Обновить настройки");
+  await page
+    .locator(".staff-row summary")
+    .getByText("new-agent", { exact: true })
+    .waitFor();
   await logout();
   await capture("company-login");
   await page.goto(origin + "/install/");

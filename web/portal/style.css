@@ -761,3 +761,197 @@ small,
     padding: 18px;
   }
 }
+
+.login-form .back {
+  color: var(--teal);
+  margin: 0;
+  min-height: 32px;
+  font-size: 14px;
+}
+.login-form.enrollment {
+  gap: 16px;
+}
+.login-form.enrollment h2 {
+  margin-bottom: 5px;
+}
+.enrollment b {
+  font-weight: 620;
+}
+.enrollment .check {
+  display: flex;
+  align-items: flex-start;
+}
+.pair-qr,
+.secure-value > div,
+.pending-team > div,
+.step-confirm b,
+.team-security h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pair-qr,
+.enrollment .check {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.enrollment small,
+.secure-value small {
+  margin-top: 5px;
+}
+.pair-qr svg {
+  background: white;
+  width: 168px;
+  height: 168px;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.pair-qr button {
+  font-size: 13px;
+  text-align: left;
+  color: var(--teal);
+}
+.secure-value {
+  margin-top: 10px;
+}
+.secure-value > div {
+  border: 1px solid #cad7d5;
+  border-radius: 11px;
+  background: white;
+  padding-right: 8px;
+  gap: 3px;
+}
+.secure-value input[readonly]:not([type="checkbox"]) {
+  border: none;
+  background: none;
+  flex: 1;
+  width: 0;
+  font-size: 14px;
+  min-width: 0;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+}
+.secure-value button {
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  border-radius: 7px;
+  color: var(--teal);
+}
+.secure-value button:hover {
+  background: var(--wash);
+}
+.scope-row {
+  padding: 10px 16px;
+  flex-wrap: nowrap;
+  min-height: 44px;
+}
+.scope-row button:not(.primary) {
+  font-size: 13px;
+  color: inherit;
+  padding: 5px 0;
+}
+.scope-row:not(.step-confirm) button {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.scope-row:not(.step-confirm) button:hover {
+  text-decoration: underline;
+}
+.step-confirm {
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: end;
+  padding: 18px 22px;
+}
+.step-confirm > div {
+  margin-right: auto;
+  align-self: center;
+}
+.step-confirm label {
+  display: grid;
+  gap: 4px;
+}
+.step-confirm input {
+  width: 160px;
+}
+.step-confirm .notice {
+  width: 100%;
+  margin: 0;
+}
+.step-confirm small {
+  margin-top: 5px;
+  color: var(--ink);
+}
+.team-grid {
+  grid-template-columns: minmax(0, 1.35fr) minmax(346px, 1fr);
+}
+.invite-created,
+.enrollment,
+.pending-team {
+  overflow-wrap: anywhere;
+}
+.invite-created button.secondary,
+.team-security .buttons {
+  margin-top: 16px;
+}
+.pending-team > div {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  font-size: 14px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.pending-team .danger {
+  padding: 9px 13px;
+  min-height: 34px;
+}
+@media (max-width: 980px) {
+  .team-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .team-grid aside {
+    grid-row: 1;
+  }
+}
+@media (max-width: 540px) {
+  .scope-row:not(.step-confirm) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 8px;
+  }
+  .scope-row:not(.step-confirm) button {
+    grid-column: 2;
+    margin: 0 auto 0 0;
+  }
+  .step-confirm {
+    padding: 14px;
+    gap: 12px;
+  }
+  .step-confirm label,
+  .step-confirm input {
+    width: 100%;
+  }
+  .pair-qr {
+    flex-direction: column;
+    align-items: start;
+  }
+  .pair-qr svg {
+    align-self: center;
+  }
+  .login-form.enrollment {
+    max-width: calc(100vw - 50px);
+  }
+  .login-form.enrollment h2 {
+    font-size: 26px;
+  }
+}
+@media print {
+  .secure-value,
+  .pair-qr,
+  .enrollment,
+  .invite-created {
+    display: none;
+  }
+}

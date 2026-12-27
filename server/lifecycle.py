@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import secrets
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -27,6 +28,7 @@ COLUMNS = {
 }
 PURGE_ORDER = (
     "company_profiles",
+    "invitations",
     "review_permits",
     "incident_scope",
     "incidents",
@@ -60,6 +62,50 @@ def locked(dsn: str, slug: str) -> Iterator[tuple[Connection, UUID, bool]]:
         yield conn, row[0], row[1]
 
 
+def bootstrap(dsn: str, vault: Vault, slug: str, login: str, destination: Path) -> None:
+    if not all(re.fullmatch(r"[a-z0-9_-]{2,40}", value) for value in (slug, login)):
+        raise ValueError("Нужны код компании и логин первого администратора")
+    with psycopg.connect(dsn, connect_timeout=5) as conn:
+        conn.execute("SET LOCAL lock_timeout='5s'")
+        conn.execute(
+            "INSERT INTO organizations(id,slug,require_otp) VALUES(%s,%s,true) ON CONFLICT(slug) DO NOTHING",
+            (uuid4(), slug),
+        )
+        row = conn.execute(
+            "SELECT id FROM organizations WHERE slug=%s AND enabled FOR UPDATE", (slug,)
+        ).fetchone()
+        if (
+            not row
+            or conn.execute("SELECT 1 FROM staff WHERE org=%s LIMIT 1", (row[0],)).fetchone()
+        ):
+            raise ValueError("Первый вход возможен лишь для активной организации без сотрудников")
+        org = row[0]
+        code = secrets.token_urlsafe(32)
+        invite = uuid4()
+        conn.execute("DELETE FROM invitations WHERE org=%s", (org,))
+        created = conn.execute(
+            "INSERT INTO invitations(org,id,login,role,nodes,digest,issued_at,expires_at) "
+            "VALUES(%s,%s,%s,'admin',ARRAY['alpha','beta'],%s,now(),now()+interval '24 hours') "
+            "RETURNING expires_at",
+            (org, invite, login, vault.digest("invitation", code)),
+        ).fetchone()
+        if not created:
+            raise RuntimeError("Приглашение не выпущено")
+        Queries(conn).audit(org, None, "organization.bootstrap", invite)
+        private(
+            destination,
+            json.dumps(
+                {
+                    "organization": slug,
+                    "login": login,
+                    "code": code,
+                    "expires": created[0].isoformat(),
+                },
+                indent=2,
+            ).encode(),
+        )
+
+
 def provision(
     conn: Connection, org: UUID, vault: Vault, slug: str, login: str, role: Role | None
 ) -> dict[str, str]:
@@ -91,6 +137,7 @@ def provision(
             "AND c.org=%s AND c.owner_id=%s AND g.consumed_at IS NULL AND g.revoked_at IS NULL",
             (org, user),
         )
+        conn.execute("DELETE FROM invitations WHERE org=%s AND issuer=%s", (org, user))
         event = "staff.rotated"
     Queries(conn).audit(org, None, event, user)
     return {**raw, "organization": slug, "role": role.value}
@@ -119,6 +166,7 @@ def issue_staff(
     with locked(dsn, slug) as (conn, org, enabled):
         if not enabled:
             raise ValueError("Обслуживание приостановлено")
+        conn.execute("DELETE FROM invitations WHERE org=%s AND login=%s", (org, login))
         account = provision(conn, org, vault, slug, login, role)
         private(destination, json.dumps({login: account}, indent=2).encode())
 
@@ -136,6 +184,7 @@ def access(dsn: str, slug: str, action: str) -> dict[str, int]:
             )
             changed[table] = conn.execute(query.format(sql.Identifier(table)), (org,)).rowcount
         if action in {"suspend", "fence"}:
+            conn.execute("DELETE FROM invitations WHERE org=%s", (org,))
             conn.execute("DELETE FROM review_permits WHERE org=%s", (org,))
         if action != "fence":
             conn.execute(

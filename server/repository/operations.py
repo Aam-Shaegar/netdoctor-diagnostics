@@ -85,6 +85,7 @@ class OperationsQueries:
             "UPDATE sessions SET revoked_at=%s WHERE org=%s AND staff_id=%s AND revoked_at IS NULL",
             (now, org, user),
         )
+        self.conn.execute("DELETE FROM invitations WHERE org=%s AND issuer=%s", (org, user))
         return True
 
     def reassign(self, org: UUID, user: UUID, replacement: UUID) -> int | None:

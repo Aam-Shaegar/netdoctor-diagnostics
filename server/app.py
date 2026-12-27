@@ -30,6 +30,7 @@ from .service.accounting import AccountingService
 from .service.company import Company
 from .service.dispatch import Integration
 from .service.operations import Operations
+from .service.team import Team
 from .transport import routes
 from .transport.accounting import routes as accounting_routes
 from .transport.company import routes as company_routes
@@ -38,6 +39,7 @@ from .transport.install import origin
 from .transport.install import routes as install_routes
 from .transport.operations import routes as operations_routes
 from .transport.responses import Problem
+from .transport.team import routes as team_routes
 
 MAX_BYTES = 131_072
 DEPENDENCY_ERRORS = (
@@ -118,7 +120,17 @@ def create(
                 ):
                     return error("json_required", 415)
                 address = request.client.host if request.client else "local"
-                limit = 30 if request.url.path in {"/api/v1/reports", "/api/v1/sessions"} else 300
+                limit = (
+                    30
+                    if request.url.path
+                    in {
+                        "/api/v1/reports",
+                        "/api/v1/sessions",
+                        "/api/v1/enrollments/begin",
+                        "/api/v1/enrollments/activate",
+                    }
+                    else 300
+                )
                 await run_in_threadpool(service.limit, f"request/{limit}", address, limit)
             result = await call_next(request)
         except Rejected as exc:
@@ -146,6 +158,7 @@ def create(
         return {"ready": True, "schema": "diagnose.v1"}
 
     app.include_router(routes(service, fingerprint))
+    app.include_router(team_routes(Team(service)))
     app.include_router(accounting_routes(AccountingService(service)))
     partner = PartnerHTTP.load(partners)
     app.include_router(dispatch_routes(Integration(service, partner)))

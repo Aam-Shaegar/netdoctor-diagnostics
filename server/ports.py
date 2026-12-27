@@ -7,9 +7,11 @@ from .domain import (
     Actor,
     Case,
     Grant,
+    Invitation,
     Lease,
     Observation,
     Outcome,
+    Pending,
     Policy,
     Receipt,
     Staff,
@@ -47,6 +49,20 @@ class ReportRepository(Protocol):
     def revoke(
         self, receipt_id: UUID, digest: bytes, now: datetime, erase: bool
     ) -> UUID | None: ...
+
+
+class TeamStore(Protocol):
+    def team(self, org: UUID, now: datetime) -> dict[str, Any]: ...
+    def factor_policy(self, org: UUID, revision: int, required: bool, now: datetime) -> bool: ...
+    def reserve(self, actor: Actor, invite: Invitation, proof: bytes, now: datetime) -> bool: ...
+    def withdraw(self, org: UUID, invite: UUID) -> bool: ...
+    def pending(self, org: UUID, proof: bytes, now: datetime, claimed: bool) -> Pending | None: ...
+    def claim(
+        self, org: UUID, invite: UUID, digest: bytes, factor: bytes, until: datetime
+    ) -> bool: ...
+    def activate(self, org: UUID, invite: UUID, digest: bytes, now: datetime) -> bool: ...
+    def challenge(self, proof: bytes, now: datetime) -> tuple[Actor, bytes, datetime] | None: ...
+    def step(self, actor: Actor, until: datetime) -> None: ...
 
 
 class Access(Protocol):
@@ -128,7 +144,15 @@ class OperationsStore(Protocol):
 
 
 class Transaction(
-    OperationsStore, CaseRepository, GrantStore, ReportRepository, Access, Ledger, Outbox, Protocol
+    TeamStore,
+    OperationsStore,
+    CaseRepository,
+    GrantStore,
+    ReportRepository,
+    Access,
+    Ledger,
+    Outbox,
+    Protocol,
 ):
     def purge(self, now: datetime) -> int: ...
 
@@ -138,6 +162,7 @@ class DatabasePort(Protocol):
 
 
 class Protection(Protocol):
+    def create_staff(self, login: str) -> tuple[dict[str, str], bytes, bytes]: ...
     def digest(self, scope: str, value: str) -> bytes: ...
     def seal(self, value: dict[str, Any]) -> bytes: ...
     def open(self, content: bytes) -> dict[str, Any]: ...

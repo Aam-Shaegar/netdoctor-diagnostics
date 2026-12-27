@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -78,6 +79,8 @@ def main():
             )
             dataset = {
                 "origin": f"http://127.0.0.1:{port}",
+                "epoch": int(api.now.timestamp()),
+                "python": sys.executable,
                 "auth": {
                     role: api.credentials(role, factor=role in ("supervisor", "admin"))
                     for role in ("agent", "engineer", "admin", "supervisor")
@@ -96,6 +99,8 @@ def main():
             assert api.query("SELECT report_days FROM organizations WHERE slug='north'") == [(10,)]
             assert api.query("SELECT count(*) FROM active_lines") == [(4,)]
             assert api.query("SELECT count(*) FROM company_profiles") == [(3,)]
+            assert api.query("SELECT role FROM staff WHERE login='new-agent'") == [("agent",)]
+            assert not api.query("SELECT 1 FROM invitations")
             print(
                 "Состояния карточек, инцидента, политик и четырёх линий подтверждены в PostgreSQL"
             )

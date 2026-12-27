@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ArrowRight, LockKeyhole, LogOut, ShieldCheck } from "lucide-react";
 import { connect, roles, useTask, type Session } from "./api";
+import { Enrollment, Organization, Passcode } from "./Enrollment";
 import { Problem } from "./common";
 import { Cases } from "./Cases";
 import { Admin } from "./Admin";
@@ -28,7 +29,8 @@ function Login({
   notice: string;
 }) {
   const task = useTask();
-  const { current, error, refresh } = useCompany();
+  const { error, refresh } = useCompany();
+  const [signup, setSignup] = useState(false);
   return (
     <main className="login">
       <section className="login-art">
@@ -72,84 +74,74 @@ function Login({
         </small>
       </section>
       <section className="login-panel">
-        <form
-          className="login-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const data = new FormData(event.currentTarget);
-            const login = String(data.get("login")).trim();
-            const organization = String(data.get("organization")).trim();
-            void task.run(async () => {
-              const answer = await connect(undefined, () => {}).post<Session>(
-                "sessions",
-                {
-                  organization,
-                  login,
-                  credential: String(data.get("credential")).trim(),
-                  otp: data.get("otp") || null,
-                },
-              );
-              onLogin({ ...answer, login, organization });
-            });
-          }}
-        >
-          <h2>Вход в кабинет</h2>
-          <p>Используйте данные, которые выдал администратор.</p>
-          <Problem text={task.error || notice} />
-          {error && (
-            <Problem
-              text="Профиль компании временно недоступен."
-              retry={refresh}
-            />
-          )}
-          <label>
-            Организация
-            <input
-              name="organization"
-              key={current?.site.organization}
-              defaultValue={current?.site.organization}
-              readOnly={Boolean(current)}
-              autoComplete="organization"
-              required
-              maxLength={40}
-            />
-          </label>
-          <label>
-            Имя сотрудника
-            <input
-              name="login"
-              autoComplete="username"
-              required
-              maxLength={40}
-            />
-          </label>
-          <label>
-            Ключ доступа
-            <input
-              name="credential"
-              type="password"
-              autoComplete="current-password"
-              required
-              maxLength={64}
-            />
-          </label>
-          <label>
-            Код второго фактора
-            <input
-              name="otp"
-              type="password"
-              pattern="[0-9]{6}"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-            />
-            <small>Обязателен для руководителя и администратора.</small>
-          </label>
-          <button className="primary full" disabled={task.busy}>
-            {task.busy ? "Проверяем…" : "Войти"}
-            <ArrowRight />
-          </button>
-        </form>
+        {signup ? (
+          <Enrollment onLogin={onLogin} back={() => setSignup(false)} />
+        ) : (
+          <form
+            className="login-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const data = new FormData(event.currentTarget);
+              const login = String(data.get("login")).trim();
+              const organization = String(data.get("organization")).trim();
+              void task.run(async () => {
+                const answer = await connect(undefined, () => {}).post<Session>(
+                  "sessions",
+                  {
+                    organization,
+                    login,
+                    credential: String(data.get("credential")).trim(),
+                    otp: data.get("otp") || null,
+                  },
+                );
+                onLogin({ ...answer, login, organization });
+              });
+            }}
+          >
+            <h2>Вход в кабинет</h2>
+            <p>Используйте данные, которые выдал администратор.</p>
+            <Problem text={task.error || notice} />
+            {error && (
+              <Problem
+                text="Профиль компании временно недоступен."
+                retry={refresh}
+              />
+            )}
+            <Organization />
+            <label>
+              Имя сотрудника
+              <input
+                name="login"
+                autoComplete="username"
+                required
+                maxLength={40}
+              />
+            </label>
+            <label>
+              Ключ доступа
+              <input
+                name="credential"
+                type="password"
+                autoComplete="current-password"
+                required
+                maxLength={64}
+              />
+            </label>
+            <Passcode required={false} />
+            <button className="primary full" disabled={task.busy}>
+              {task.busy ? "Проверяем…" : "Войти"}
+              <ArrowRight />
+            </button>
+            <button
+              type="button"
+              className="back"
+              onClick={() => setSignup(true)}
+              disabled={task.busy}
+            >
+              Принять приглашение
+            </button>
+          </form>
+        )}
       </section>
     </main>
   );

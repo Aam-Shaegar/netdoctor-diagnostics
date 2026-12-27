@@ -1,18 +1,13 @@
 import { useState } from "react";
-import {
-  ChevronDown,
-  LockKeyhole,
-  Building2,
-  SlidersHorizontal,
-  Users,
-} from "lucide-react";
+import { ChevronDown, Building2, SlidersHorizontal, Users } from "lucide-react";
+import { Reconfirm } from "./Enrollment";
+import { NodeList, TeamAccess } from "./Team";
 import { Company } from "./Company";
 import {
   useResource,
   useTask,
   roles,
   time,
-  nodes,
   type API,
   type PageProps,
   type NodeId,
@@ -64,26 +59,6 @@ const numeric = [
   ["minute_minor", "Минута оператора", 0, 1000000000],
   ["visit_minor", "Стоимость выезда", 0, 1000000000],
 ] as const;
-function NodeList({ selected }: { selected: NodeId[] }) {
-  return (
-    <fieldset className="wide">
-      <legend>Доступные узлы для анализа</legend>
-      <div className="buttons">
-        {Object.entries(nodes).map(([v, name]) => (
-          <label key={v} className="check">
-            <input
-              type="checkbox"
-              value={v}
-              name="nodes"
-              defaultChecked={selected.includes(v as NodeId)}
-            />
-            {name}
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
 function Settings({
   api,
   data,
@@ -296,13 +271,13 @@ function StaffRow({
     </details>
   );
 }
-function Integration({ api, revision }: { api: API; revision: number }) {
+function Integration({ api }: { api: API }) {
   const task = useResource<Queue>(api, "integration", 30000);
   const retry = useTask();
   if (!task.data) return <Wait task={task} />;
   const value = task.data;
   return (
-    <section className="panel sync" key={revision}>
+    <section className="panel sync">
       <h2>Система заявок</h2>
       <p>
         {value.enabled ? "Обмен включён" : "Обмен отключён"} · Ожидают{" "}
@@ -346,9 +321,11 @@ export function Admin({ api, session }: PageProps) {
     "company",
   );
   const [notice, setNotice] = useState("");
+  const [refresh, setRefresh] = useState(0);
   const data = task.data;
   const reload = async (msg: string) => {
     await task.load();
+    setRefresh((n) => n + 1);
     setNotice(msg);
     window.scrollTo(0, 0);
   };
@@ -359,7 +336,16 @@ export function Admin({ api, session }: PageProps) {
         subtitle={"Организация " + session.organization}
       >
         {section !== "company" && (
-          <Reload task={task} label="Обновить настройки" />
+          <Reload
+            task={{
+              busy: task.busy,
+              load: () => {
+                setRefresh((n) => n + 1);
+                void task.load();
+              },
+            }}
+            label="Обновить настройки"
+          />
         )}
       </Heading>
       <div className="company-nav" role="group" aria-label="Раздел настроек">
@@ -384,13 +370,7 @@ export function Admin({ api, session }: PageProps) {
           </button>
         ))}
       </div>
-      <div className="scope-row">
-        <LockKeyhole /> Изменения разрешены до{" "}
-        {session.stepped_until
-          ? time(session.stepped_until)
-          : "повторного входа"}
-        . Затем войдите с новым кодом.
-      </div>
+      <Reconfirm api={api} initial={session.stepped_until} />
       {notice && <Note>{notice}</Note>}
       <div hidden={section !== "company"}>
         <Company api={api} />
@@ -405,33 +385,37 @@ export function Admin({ api, session }: PageProps) {
                 data={data}
                 reload={reload}
               />
-              <Integration
-                key={data.policy.revision}
-                api={api}
-                revision={data.policy.revision}
-              />
+              <Integration key={"sync-" + data.policy.revision} api={api} />
             </div>
           </div>
           <div hidden={section !== "people"}>
-            <section className="panel">
-              <h2>Сотрудники</h2>
-              <p>После изменения прав потребуется новый вход.</p>
-              {data.staff.map((x) =>
-                x.id === session.user ? (
-                  <p className="self" key={x.id}>
-                    {x.login} · Ваша учётная запись
-                  </p>
-                ) : (
-                  <StaffRow
-                    key={x.id + x.revision}
-                    record={x}
-                    people={data.staff}
-                    api={api}
-                    reload={reload}
-                  />
-                ),
-              )}
-            </section>
+            <div className="admin-grid team-grid">
+              <section className="panel">
+                <h2>Сотрудники</h2>
+                <p>После изменения прав потребуется новый вход.</p>
+                {data.staff.map((x) =>
+                  x.id === session.user ? (
+                    <p className="self" key={x.id}>
+                      {x.login} · Ваша учётная запись
+                    </p>
+                  ) : (
+                    <StaffRow
+                      key={x.id + x.revision}
+                      record={x}
+                      people={data.staff}
+                      api={api}
+                      reload={reload}
+                    />
+                  ),
+                )}
+              </section>
+              <TeamAccess
+                api={api}
+                organization={session.organization}
+                visible={section === "people"}
+                refresh={refresh}
+              />
+            </div>
           </div>
         </>
       ) : (

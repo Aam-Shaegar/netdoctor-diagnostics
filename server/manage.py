@@ -10,7 +10,7 @@ from common.files import private, secret
 from .adapters import Vault
 from .database import Database, configured_dsn, migrate
 from .domain import Role
-from .lifecycle import access, export_cases, issue_staff, onboard, retire
+from .lifecycle import access, bootstrap, export_cases, issue_staff, onboard, retire
 from .service import utc
 
 
@@ -21,6 +21,7 @@ def run() -> None:
         commands.add_parser(name)
     for name in (
         "onboard",
+        "bootstrap",
         "add-staff",
         "renew-staff",
         "fence",
@@ -31,11 +32,11 @@ def run() -> None:
     ):
         command = commands.add_parser(name)
         command.add_argument("--org", required=True)
-        if name in {"onboard", "add-staff", "renew-staff", "export"}:
+        if name in {"bootstrap", "onboard", "add-staff", "renew-staff", "export"}:
             command.add_argument("--out", type=Path, required=True)
         if name == "onboard":
             command.add_argument("--user", action="append", metavar="LOGIN=ROLE", required=True)
-        if name in {"add-staff", "renew-staff"}:
+        if name in {"bootstrap", "add-staff", "renew-staff"}:
             command.add_argument("--login", required=True)
         if name == "add-staff":
             command.add_argument("--role", choices=list(Role), required=True)
@@ -67,6 +68,10 @@ def run() -> None:
             database.close()
     else:
         vault = Vault(secret(Path(os.environ["ND_VAULT_FILE"])))
+        if args.action == "bootstrap":
+            bootstrap(dsn, vault, args.org, args.login, args.out)
+            print("Одноразовое приглашение записано в закрытый файл")
+            return
         if args.action == "onboard":
             accounts = {
                 login: Role(value) for login, value in (pair.split("=", 1) for pair in args.user)
