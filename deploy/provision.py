@@ -13,7 +13,7 @@ from server.lifecycle import onboard
 ROOT = Path("/run/secrets")
 
 
-def main() -> None:
+def setup() -> str:
     dsn = make_conninfo(
         host="postgres",
         dbname="netdoctor",
@@ -44,8 +44,9 @@ def main() -> None:
             {role.value: role for role in Role},
             Path("/private/staff.json"),
         )
-    print("Схема и четыре учётные записи стенда подготовлены")
+    return dsn
 
 
 if __name__ == "__main__":
-    main()
+    setup()
+    print("Схема и четыре учётные записи стенда подготовлены")

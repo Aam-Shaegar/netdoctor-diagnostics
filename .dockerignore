@@ -18,6 +18,10 @@
 !deploy/__init__.py
 !deploy/roles.sql
 !deploy/provision.py
+!deploy/prepare.py
+!deploy/preview/__init__.py
+!deploy/preview/seed.py
+!deploy/preview/episode.json
 !deploy/company/*.py
 !deploy/compose.*.yaml
 !deploy/*.Caddyfile

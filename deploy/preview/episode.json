@@ -1,0 +1,151 @@
+{
+  "first": {
+    "action": "compare",
+    "cause": "wireless",
+    "confidence": null,
+    "evidence": "local_loss",
+    "model": null
+  },
+  "intervals": [
+    {
+      "alpha": {
+        "attempts": 180,
+        "loss": 0.10555555555555556,
+        "median_ms": 30.0,
+        "missed": 19,
+        "missing": {},
+        "p95_ms": 36,
+        "spread_ms": 15
+      },
+      "beta": {
+        "attempts": 180,
+        "loss": 0.1,
+        "median_ms": 38.0,
+        "missed": 18,
+        "missing": {},
+        "p95_ms": 44,
+        "spread_ms": 15
+      },
+      "change": "start",
+      "deviation_ms": 78000,
+      "dns": {
+        "attempts": 180,
+        "loss": 0.0,
+        "median_ms": 17.0,
+        "missed": 0,
+        "missing": {},
+        "p95_ms": 23,
+        "spread_ms": 15
+      },
+      "duration_ms": 180000,
+      "gateway": {
+        "attempts": 180,
+        "loss": 0.1,
+        "median_ms": 4.0,
+        "missed": 18,
+        "missing": {},
+        "p95_ms": 5,
+        "spread_ms": 3
+      },
+      "health": [
+        "up",
+        "up"
+      ],
+      "load_bytes": 0,
+      "marks_ms": [
+        85000
+      ],
+      "medium": "wifi",
+      "radio_dbm": -71,
+      "radio_missing": null,
+      "simultaneous": 0.1,
+      "start_ms": 0,
+      "tcp": {
+        "attempts": 0,
+        "loss": null,
+        "median_ms": null,
+        "missed": 0,
+        "missing": {
+          "skipped": 180
+        },
+        "p95_ms": null,
+        "spread_ms": null
+      },
+      "vpn": false
+    },
+    {
+      "alpha": {
+        "attempts": 180,
+        "loss": 0.0,
+        "median_ms": 30.0,
+        "missed": 0,
+        "missing": {},
+        "p95_ms": 36,
+        "spread_ms": 15
+      },
+      "beta": {
+        "attempts": 180,
+        "loss": 0.0,
+        "median_ms": 38.0,
+        "missed": 0,
+        "missing": {},
+        "p95_ms": 44,
+        "spread_ms": 15
+      },
+      "change": "cable",
+      "deviation_ms": null,
+      "dns": {
+        "attempts": 180,
+        "loss": 0.0,
+        "median_ms": 17.0,
+        "missed": 0,
+        "missing": {},
+        "p95_ms": 23,
+        "spread_ms": 15
+      },
+      "duration_ms": 180000,
+      "gateway": {
+        "attempts": 180,
+        "loss": 0.0,
+        "median_ms": 4.0,
+        "missed": 0,
+        "missing": {},
+        "p95_ms": 5,
+        "spread_ms": 3
+      },
+      "health": [
+        "up",
+        "up"
+      ],
+      "load_bytes": 0,
+      "marks_ms": [],
+      "medium": "ethernet",
+      "radio_dbm": null,
+      "radio_missing": "unsupported",
+      "simultaneous": 0.0,
+      "start_ms": 180000,
+      "tcp": {
+        "attempts": 0,
+        "loss": null,
+        "median_ms": null,
+        "missed": 0,
+        "missing": {
+          "skipped": 180
+        },
+        "p95_ms": null,
+        "spread_ms": null
+      },
+      "vpn": false
+    }
+  ],
+  "refined": {
+    "action": "move_near",
+    "cause": "wireless",
+    "confidence": null,
+    "evidence": "cable_stable",
+    "model": null
+  },
+  "rules": "rules.v4",
+  "schema": "diagnose.v1",
+  "symptom": "call"
+}

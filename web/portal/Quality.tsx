@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useCompany } from "../company";
 import { Download, Printer, ReceiptText, ChartColumn } from "lucide-react";
 import { type PageProps, useResource, number, percent } from "./api";
 import { Heading, Metric, Reload, Wait } from "./common";
@@ -115,6 +116,10 @@ function Finance({ data }: { data: Statement }) {
 }
 
 export function Quality({ api }: PageProps) {
+  const { current } = useCompany();
+  const lab =
+    current?.site.organization === "lab" &&
+    current.site.service.startsWith("http://");
   const [month, select] = useState(() => new Date().toISOString().slice(0, 7));
   const task = useResource<Statement>(
     api,
@@ -124,6 +129,12 @@ export function Quality({ api }: PageProps) {
   const bill = data?.invoice;
   return (
     <div className="monthly">
+      {lab && (
+        <p className="notice">
+          Учебные данные. Показатели этого стенда нельзя использовать для оценки
+          реальной экономии.
+        </p>
+      )}
       <Heading
         name="Качество поддержки"
         subtitle={

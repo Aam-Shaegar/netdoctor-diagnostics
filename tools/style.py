@@ -16,6 +16,7 @@ GRAMMAR = {
     ".css": "css",
     ".ts": "typescript",
     ".mjs": "typescript",
+    ".js": "typescript",
     ".tsx": "typescript",
     ".html": "html",
     ".svg": "html",

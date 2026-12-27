@@ -151,6 +151,10 @@ function Login({
 }
 
 function App() {
+  const { current } = useCompany();
+  const demo =
+    current?.site.organization === "lab" &&
+    current.site.service.startsWith("http://");
   const [session, setSession] = useState<Session>();
   const [notice, setNotice] = useState("");
   const [exiting, setExiting] = useState(false);
@@ -202,7 +206,10 @@ function App() {
       <header className="portal-head">
         <div className="frame">
           <Brand />
-          <span className="role-pill">{roles[session.role]}</span>
+          <span className="role-pill">
+            {roles[session.role]}
+            {demo && " · Учебный стенд"}
+          </span>
           <div className="identity">
             <b>{session.login}</b>
             <small>{session.organization}</small>

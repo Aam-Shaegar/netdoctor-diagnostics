@@ -40,3 +40,8 @@ CMD ["--help"]
 FROM application AS provision
 COPY deploy/__init__.py deploy/provision.py deploy/roles.sql ./deploy/
 CMD ["python","-m","deploy.provision"]
+
+FROM provision AS preview
+COPY deploy/prepare.py ./deploy/
+COPY deploy/preview/__init__.py deploy/preview/seed.py deploy/preview/episode.json ./deploy/preview/
+CMD ["python","-m","deploy.preview.seed"]

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1" name="viewport" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'nonce-ND_NONCE'; style-src 'nonce-ND_NONCE'; base-uri 'none'; form-action 'none'; connect-src 'none'"
+    />
+    <title>NetDoctor · Локальная демонстрация</title>
+    <style nonce="ND_NONCE">
+      ND_DISPLAY
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="frame">
+        <div class="brand">
+          <svg
+            width="37"
+            height="32"
+            viewBox="0 0 42 32"
+            fill="none"
+            stroke="#88efce"
+            stroke-width="3.3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M2 19h8l5-13 8 21 5-15 3 7h8" />
+            <circle cx="32.5" cy="5.5" r="2" fill="white" stroke="none" /></svg
+          >NetDoctor
+        </div>
+        <span class="flag">Учебный стенд</span
+        ><a
+          class="install"
+          href="http://127.0.0.1:8710/install/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Страница абонента <span aria-hidden="true">↗</span></a
+        >
+      </div>
+    </header>
+    <main class="frame">
+      <section class="intro">
+        <p class="marker">Локальная демонстрация</p>
+        <h1>Четыре роли службы поддержки</h1>
+        <p>
+          Выберите, с чьей стороны посмотреть на работу команды. Все примеры
+          вымышлены. Можно менять настройки и возвращаться к ним после
+          перезапуска.
+        </p>
+      </section>
+      <nav aria-label="Роли">
+        <button data-role="admin" aria-pressed="true">
+          <span>01</span>Администратор
+        </button>
+        <button data-role="agent" aria-pressed="false">
+          <span>02</span>Первая линия
+        </button>
+        <button data-role="engineer" aria-pressed="false">
+          <span>03</span>Инженер
+        </button>
+        <button data-role="supervisor" aria-pressed="false">
+          <span>04</span>Руководитель
+        </button>
+      </nav>
+      <div class="layout">
+        <section class="guide" aria-live="polite">
+          <h2 id="story">Настройте свою компанию</h2>
+          <p id="lead"></p>
+          <ol id="steps"></ol>
+        </section>
+        <section class="entry">
+          <div class="entry-top">
+            <h2>Вход в кабинет</h2>
+            <span id="role">admin</span>
+          </div>
+          <p>
+            Организация <b>lab</b> уже выбрана. Скопируйте данные и вставьте в
+            поля входа.
+          </p>
+          <div class="line">
+            <div>
+              <label for="login">Логин</label
+              ><input
+                id="login"
+                spellcheck="false"
+                readonly
+                autocomplete="off"
+              />
+            </div>
+            <button data-field="login" aria-label="Скопировать логин">
+              Копировать
+            </button>
+          </div>
+          <div class="line">
+            <div>
+              <label for="key">Ключ доступа</label
+              ><input id="key" type="password" readonly autocomplete="off" />
+            </div>
+            <button data-field="key" aria-label="Скопировать ключ">
+              Копировать
+            </button>
+          </div>
+          <div class="line">
+            <div>
+              <label for="otp">Код <span id="remaining"></span></label
+              ><input id="otp" type="password" autocomplete="off" readonly />
+            </div>
+            <button data-field="otp" aria-label="Скопировать код" disabled>
+              Копировать
+            </button>
+          </div>
+          <div class="tools">
+            <button id="reveal">Показать данные</button
+            ><small id="status" role="status"></small>
+          </div>
+          <a
+            id="portal"
+            href="http://127.0.0.1:8710/portal/"
+            rel="noopener noreferrer"
+            target="_blank"
+            >Открыть кабинет <span aria-hidden="true">↗</span></a
+          >
+        </section>
+      </div>
+      <footer>
+        <span
+          ><b>Только для показа.</b> Не загружайте личные данные и не
+          пересылайте эту страницу. Она содержит секреты учебных записей.</span
+        ><span
+          >После показа выйдите из кабинета, закройте вкладки и запустите «02
+          Остановить».</span
+        >
+      </footer>
+    </main>
+    <script nonce="ND_NONCE">
+      ND_LOGIC;
+    </script>
+  </body>
+</html>
