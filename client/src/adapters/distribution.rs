@@ -132,7 +132,7 @@ impl Distribution<'_> {
         let value: Release = serde_json::from_slice(&raw).map_err(|_| UpdateError::Invalid)?;
         if value.target != self.target
             || value.schema != "application.v1"
-            || value.profile_schema != 2
+            || value.profile_schema != crate::domain::PROFILE_SCHEMA
             || value.revision == 0
             || value.percent > 100
             || !matches!(value.channel.as_str(), "test" | "stable")

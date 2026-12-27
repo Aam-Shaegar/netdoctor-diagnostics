@@ -49,3 +49,20 @@ fn refuse_future_schema() {
     db.execute_batch("PRAGMA user_version=999").unwrap();
     assert!(LocalDb::open(&path).is_err());
 }
+
+#[test]
+fn full_day_keeps_the_final_report_for_one_day_after_capture() {
+    let dir = tempdir().unwrap();
+    let mut db = LocalDb::open(&dir.path().join("history")).unwrap();
+    let mut item = replay_e8(1).unwrap();
+    item.synthetic = false;
+    item.finished = false;
+    item.intervals.last_mut().unwrap().end_ms = None;
+    db.save(&item).unwrap();
+    item.finish(LOCAL_TTL).unwrap();
+    db.save(&item).unwrap();
+    assert!(db.find(item.id, 1 + LOCAL_TTL).is_ok());
+    assert!(db.find(item.id, 2 * LOCAL_TTL).is_ok());
+    assert_eq!(db.purge(2 * LOCAL_TTL + 1).unwrap(), 1);
+    assert!(db.find(item.id, 2 * LOCAL_TTL + 1).is_err());
+}

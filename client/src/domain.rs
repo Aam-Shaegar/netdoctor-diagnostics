@@ -11,6 +11,9 @@ use uuid::Uuid;
 pub const SECOND: u64 = 1_000;
 pub const HOUR: u64 = 3_600 * SECOND;
 pub const LOCAL_TTL: u64 = 24 * HOUR;
+pub const PROFILE_SCHEMA: u32 = 3;
+pub const RULESET: &str = "rules.v1";
+pub const CONFIDENCE_THRESHOLD: f32 = 0.90;
 pub const FEATURE_SCHEMA: &str = "diagnose.v1";
 
 #[derive(Debug, thiserror::Error)]
@@ -154,6 +157,21 @@ impl Session {
         }
     }
 
+    pub fn expires_ms(&self) -> Result<u64> {
+        let offset = if self.synthetic {
+            0
+        } else {
+            self.intervals
+                .last()
+                .map_or(0, |span| span.end_ms.unwrap_or_else(|| span.latest()))
+                .min(LOCAL_TTL)
+        };
+        self.utc_ms
+            .checked_add(offset)
+            .and_then(|end| end.checked_add(LOCAL_TTL))
+            .ok_or(Fault::Invalid)
+    }
+
     pub fn start(&mut self, now: u64, link: Connection, change: Change) -> Result<()> {
         if self.finished || self.intervals.is_empty() != (change == Change::Start) {
             return Err(Fault::Invalid);
@@ -236,6 +254,42 @@ pub struct Summary {
     pub intervals: Vec<WindowStats>,
     pub first: Advice,
     pub refined: Option<Advice>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", tag = "status")]
+pub enum Prediction {
+    Disabled,
+    Expired,
+    Incompatible,
+    Insufficient,
+    Failed,
+    Scored {
+        version: String,
+        cause: Cause,
+        confidence: f32,
+        shadow: bool,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Decision {
+    pub session: Uuid,
+    pub synthetic: bool,
+    pub input_sha256: String,
+    pub client: String,
+    pub schema: String,
+    pub rules: String,
+    pub model: Option<String>,
+    pub first: Advice,
+    pub refined: Option<Advice>,
+    pub predictions: Vec<Prediction>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RecordedDecision {
+    pub evaluated_ms: u64,
+    pub result: Decision,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

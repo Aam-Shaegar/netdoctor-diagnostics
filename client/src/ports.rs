@@ -1,4 +1,4 @@
-use crate::domain::{Parcel, Result, Session, Transfer};
+use crate::domain::{Decision, Parcel, RecordedDecision, Result, Session, Transfer};
 use uuid::Uuid;
 
 pub trait EpisodeStore {
@@ -7,6 +7,11 @@ pub trait EpisodeStore {
     fn list(&self, now: u64) -> Result<Vec<Session>>;
     fn delete(&mut self, id: Uuid) -> Result<()>;
     fn purge(&mut self, now: u64) -> Result<usize>;
+}
+
+pub trait DecisionStore {
+    fn record(&mut self, now: u64, value: &Decision) -> Result<()>;
+    fn decisions(&self, now: u64, model: Option<&str>) -> Result<Vec<RecordedDecision>>;
 }
 
 pub trait DeliveryStore {

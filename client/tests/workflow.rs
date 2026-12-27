@@ -59,7 +59,7 @@ impl EpisodeStore for Memory {
         Ok(self
             .0
             .iter()
-            .filter(|s| s.utc_ms + LOCAL_TTL > now)
+            .filter(|s| s.expires_ms().is_ok_and(|at| at > now))
             .cloned()
             .collect())
     }

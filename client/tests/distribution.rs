@@ -36,7 +36,7 @@ impl Lab {
             work.path(),
             serde_json::json!({
                 "schema":"application.v1", "target":"lab","channel":"test","revision":revision,
-                "percent":percent,"version":"0.1.0","profile_schema":2,
+                "percent":percent,"version":"0.1.0","profile_schema":netdoctor::domain::PROFILE_SCHEMA,
                 "files":{"payload/client":hex::encode(Sha256::digest(data.as_bytes()))}
             }),
         );
@@ -165,7 +165,7 @@ fn nd10_integrity_platform_and_profile_are_checked_before_selection() {
     assert!(other.distribution().verify(candidate.path()).is_err());
     let raw = fs::read(candidate.path().join("manifest.json")).unwrap();
     for (field, value) in [
-        ("profile_schema", json!(3)),
+        ("profile_schema", json!(2)),
         ("target", json!("different")),
         ("schema", json!("application.v2")),
         ("percent", json!(101)),

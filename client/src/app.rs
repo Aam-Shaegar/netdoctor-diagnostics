@@ -1,14 +1,15 @@
-use crate::adapters::registry::Registry;
+use crate::adapters::registry::{Control, Registry};
 use crate::adapters::seal::LocalKey;
 use crate::adapters::support::Support;
 use crate::adapters::{DeviceClock, Probes, SystemInterface};
 use crate::domain::*;
 use crate::example::replay_e8;
-use crate::ports::DeliveryStore;
+use crate::ports::{DecisionStore, DeliveryStore};
 use crate::repository::LocalDb;
 use crate::service::*;
 use crate::transport::Request;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::path::Path;
 use uuid::Uuid;
 
@@ -187,7 +188,7 @@ impl Desktop {
         json!({"lab":self.probes.local_only(), "active": active, "last": self.last, "problem": self.problem})
     }
 
-    fn present(&self, id: Uuid) -> Result<(Session, Explanation)> {
+    fn present(&mut self, id: Uuid) -> Result<(Session, Explanation)> {
         let session = self.db.find(id, self.clock.utc_ms())?;
         let model = Registry {
             root: &self.registry,
@@ -198,13 +199,27 @@ impl Desktop {
         let explain = ExplainEpisode {
             predictor: Some(&model),
             utc_ms: self.clock.utc_ms(),
-            recommendations: !self.registry.join("recommendations.off").exists(),
+            recommendations: Control::Recommendations.enabled(&self.registry),
         }
         .run(&session)?;
+        let input = serde_json::to_vec(&explain.summary.intervals).map_err(|_| Fault::Invalid)?;
+        let decision = Decision {
+            session: id,
+            synthetic: session.synthetic,
+            input_sha256: hex::encode(Sha256::digest(input)),
+            client: env!("CARGO_PKG_VERSION").to_owned(),
+            schema: FEATURE_SCHEMA.to_owned(),
+            rules: RULESET.to_owned(),
+            model: model.version().map(str::to_owned),
+            first: explain.summary.first.clone(),
+            refined: explain.summary.refined.clone(),
+            predictions: explain.predictions.clone(),
+        };
+        self.db.record(self.clock.utc_ms(), &decision)?;
         Ok((session, explain))
     }
 
-    fn view(&self, id: Uuid) -> Result<Value> {
+    fn view(&mut self, id: Uuid) -> Result<Value> {
         let (session, explain) = self.present(id)?;
         Ok(
             json!({"session": session, "summary": explain.summary, "predictions": explain.predictions}),

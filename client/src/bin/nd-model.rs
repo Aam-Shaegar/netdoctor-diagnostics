@@ -1,25 +1,53 @@
 use netdoctor::adapters::DeviceClock;
-use netdoctor::adapters::registry::Registry;
+use netdoctor::adapters::registry::{Control, Registry};
+use netdoctor::ports::DecisionStore;
+use netdoctor::repository::LocalDb;
 use netdoctor::service::Clock;
 use std::path::Path;
 
 fn main() -> Result<(), String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    if args.len() < 3 {
-        return Err("Команда, каталог реестра, путь к доверенному открытому ключу и при установке каталог пакета".to_owned());
+    let [action, folder, extra @ ..] = args.as_slice() else {
+        return Err("Нужны команда и каталог".to_owned());
+    };
+    let now = DeviceClock::default().utc_ms();
+    let root = Path::new(folder);
+    if action == "audit" && extra.len() <= 1 {
+        let db = LocalDb::inspect(&root.join("history.sqlite")).map_err(|e| e.to_string())?;
+        let decisions = db
+            .decisions(now, extra.first().map(String::as_str))
+            .map_err(|e| e.to_string())?;
+        println!(
+            "{}",
+            serde_json::to_string(&decisions).map_err(|_| "Невозможно прочитать журнал")?
+        );
+        return Ok(());
     }
-    let public = std::fs::read_to_string(&args[2]).map_err(|_| "Не прочитан открытый ключ")?;
+    let public = if matches!(action.as_str(), "install" | "rollback" | "status") {
+        let path = extra
+            .first()
+            .ok_or("Нужен путь к доверенному открытому ключу")?;
+        std::fs::read_to_string(path).map_err(|_| "Не прочитан открытый ключ")?
+    } else {
+        String::new()
+    };
     let registry = Registry {
-        root: Path::new(&args[1]),
+        root,
         trusted: public.trim(),
-        now: DeviceClock::default().utc_ms(),
+        now,
     };
-    let result = match (args[0].as_str(), args.len()) {
-        ("install", 4) => registry.install(Path::new(&args[3])),
-        ("rollback", 3) => registry.rollback(),
-        _ => return Err("Ожидается install или rollback".to_owned()),
+    let result = match (action.as_str(), extra) {
+        ("install", [_, source]) => registry.install(Path::new(source)),
+        ("rollback", [_]) => registry.rollback(),
+        ("status", [_]) => registry.status(),
+        ("disable-model", []) => registry.set(Control::Model, false),
+        ("enable-model", []) => registry.set(Control::Model, true),
+        ("disable-recommendations", []) => registry.set(Control::Recommendations, false),
+        ("enable-recommendations", []) => registry.set(Control::Recommendations, true),
+        ("revoke", [version]) => registry.revoke(version),
+        _ => return Err("Проверьте параметры команды установки, отката, отзыва или аудита".into()),
     };
-    let active = result.map_err(|reason| format!("Пакет отклонён {reason:?}"))?;
+    let active = result.map_err(|reason| format!("Операция отклонена {reason:?}"))?;
     println!("{active}");
     Ok(())
 }

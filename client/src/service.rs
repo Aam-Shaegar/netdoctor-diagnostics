@@ -28,21 +28,7 @@ pub trait LocalPredictor {
     -> Prediction;
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case", tag = "status")]
-pub enum Prediction {
-    Disabled,
-    Expired,
-    Incompatible,
-    Insufficient,
-    Failed,
-    Scored {
-        version: String,
-        cause: Cause,
-        confidence: f32,
-        shadow: bool,
-    },
-}
+pub use crate::domain::Prediction;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Explanation {
@@ -73,7 +59,7 @@ impl ExplainEpisode<'_> {
             shadow: false,
         } = &prediction
             && advice.cause == Some(*cause)
-            && (0.90..=1.0).contains(confidence)
+            && (CONFIDENCE_THRESHOLD..=1.0).contains(confidence)
         {
             advice.model = Some(version.clone());
             advice.confidence = Some(*confidence);

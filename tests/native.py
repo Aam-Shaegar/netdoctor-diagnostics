@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 from release.package import initialize
+from tests.decisions import scenario
 from tests.updates import run
 
 
@@ -51,6 +52,7 @@ def main() -> None:
                 check=True,
             )
         run(application, tool, key)
+        print(scenario(target, model))
         subprocess.run(
             [
                 sys.executable,

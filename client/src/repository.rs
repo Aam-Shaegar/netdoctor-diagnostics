@@ -1,5 +1,6 @@
+mod audit;
 mod delivery;
-use crate::domain::{Fault, LOCAL_TTL, Result, Session};
+use crate::domain::{Fault, Result, Session};
 use crate::ports::EpisodeStore;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::Path;
@@ -23,6 +24,18 @@ fn decode(data: String) -> Result<Session> {
 }
 
 impl LocalDb {
+    pub fn inspect(path: &Path) -> Result<Self> {
+        if path.is_symlink() || !path.is_file() {
+            return Err(Fault::Storage);
+        }
+        let db = storage(Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        ))?;
+        storage(db.busy_timeout(Duration::from_secs(2)))?;
+        Ok(Self { db })
+    }
+
     pub fn open(path: &Path) -> Result<Self> {
         let mut db = storage(Connection::open(path))?;
         storage(db.busy_timeout(Duration::from_secs(2)))?;
@@ -31,7 +44,7 @@ impl LocalDb {
         ))?;
         let tx = storage(db.transaction())?;
         let version: u32 = storage(tx.query_row("PRAGMA user_version", [], |row| row.get(0)))?;
-        if version > 2 {
+        if version > crate::domain::PROFILE_SCHEMA {
             return Err(Fault::Storage);
         }
         if version == 0 {
@@ -39,6 +52,9 @@ impl LocalDb {
         }
         if version < 2 {
             storage(tx.execute_batch(include_str!("../migrations/002_queue.sql")))?
+        }
+        if version < 3 {
+            storage(tx.execute_batch(include_str!("../migrations/003_decisions.sql")))?
         }
         storage(tx.commit())?;
         Ok(Self { db })
@@ -79,13 +95,10 @@ impl EpisodeStore for LocalDb {
     fn save(&mut self, session: &Session) -> Result<()> {
         let tx = storage(self.db.transaction())?;
         let body = serde_json::to_string(session).map_err(|_| Fault::Storage)?;
-        let expires = session
-            .utc_ms
-            .checked_add(LOCAL_TTL)
-            .ok_or(Fault::Invalid)?;
+        let expires = session.expires_ms()?;
         storage(tx.execute(
             "INSERT INTO episodes(id,started,expires,finished,body) VALUES(?1,?2,?3,?4,?5)
-             ON CONFLICT(id) DO UPDATE SET finished=excluded.finished,body=excluded.body
+             ON CONFLICT(id) DO UPDATE SET finished=excluded.finished,body=excluded.body,expires=excluded.expires
              WHERE episodes.started=excluded.started AND episodes.finished=0",
             params![
                 session.id.to_string(),

@@ -64,7 +64,20 @@ def main() -> None:
         (store / "interrupted").mkdir()
         previous = subprocess.check_output([installer, "rollback", store, public])
         assert previous.decode().strip() == versions[0]
-        print("Signed install, replay, expiry, corrupt weights, signature and rollback OK")
+        for flag, command in [("recommendations.off", "recommendations"), ("disabled", "model")]:
+            for verb, exists in [("disable", True), ("enable", False)]:
+                subprocess.run([installer, f"{verb}-{command}", store], check=True)
+                assert (store / flag).is_file() is exists
+        subprocess.run([installer, "revoke", store, versions[0]], check=True)
+        assert (
+            subprocess.check_output([installer, "status", store, public]).decode().strip()
+            == versions[1]
+        )
+        subprocess.run([installer, "revoke", store, versions[1]], check=True)
+        assert subprocess.run(
+            [installer, "status", store, public], check=False, capture_output=True
+        ).returncode
+        print("Signed install, expiry, corruption, rollback, switches, revocation and fallback OK")
 
 
 if __name__ == "__main__":

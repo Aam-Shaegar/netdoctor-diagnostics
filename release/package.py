@@ -116,7 +116,7 @@ def package(
             "version": version,
             "revision": revision,
             "target": target,
-            "profile_schema": 2,
+            "profile_schema": 3,
             "percent": percent,
             "channel": channel,
             "files": files,

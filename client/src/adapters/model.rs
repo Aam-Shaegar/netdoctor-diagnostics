@@ -15,7 +15,7 @@ pub const CAUSES: [Cause; 6] = [
     Cause::Dns,
     Cause::External,
 ];
-pub const THRESHOLD: f32 = 0.9;
+pub use crate::domain::CONFIDENCE_THRESHOLD as THRESHOLD;
 type Check<T> = Result<T, Prediction>;
 
 #[derive(Deserialize)]
@@ -150,6 +150,10 @@ pub fn features(first: &WindowStats, after: Option<&WindowStats>) -> Option<Vec<
 }
 
 fn read(path: &Path, max: u64) -> Check<Vec<u8>> {
+    let metadata = path.symlink_metadata().map_err(|_| Prediction::Failed)?;
+    if !metadata.is_file() || metadata.len() > max {
+        return Err(Prediction::Incompatible);
+    }
     let mut bytes = Vec::new();
     let file = std::fs::File::open(path).map_err(|_| Prediction::Failed)?;
     file.take(max + 1)
@@ -210,6 +214,9 @@ impl Model {
 
 impl Bundle {
     pub fn load(dir: &Path, trusted_hex: &str, now: u64) -> Check<Self> {
+        if dir.is_symlink() {
+            return Err(Prediction::Incompatible);
+        }
         let public: [u8; 32] = hex::decode(trusted_hex.trim())
             .ok()
             .and_then(|v| v.try_into().ok())
