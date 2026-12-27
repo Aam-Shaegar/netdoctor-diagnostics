@@ -519,13 +519,42 @@ try {
     await guest.evaluate(() => localStorage.length + sessionStorage.length),
     0,
   );
-  await guest.getByRole("button", { name: "Выйти" }).click();
-  await guest.close();
   await click("Обновить настройки");
   await page
     .locator(".staff-row summary")
     .getByText("new-agent", { exact: true })
     .waitFor();
+  step = "Журнал и отзыв доступа";
+  await click("Журнал");
+  await seen("Журнал действий");
+  await seen("Завершена регистрация");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await view(1376, 1100);
+  await capture("activity");
+  await view(375, 812);
+  await capture("activity-phone");
+  await view(1376, 900);
+  await page
+    .locator('select[name="activity-category"]')
+    .selectOption("settings");
+  await click("Показать");
+  await seen("Сохранён профиль компании");
+  await page
+    .locator('select[name="activity-category"]')
+    .selectOption("sessions");
+  await page.locator('select[name="activity-login"]').selectOption("new-agent");
+  await click("Показать");
+  await seen("new-agent · Текущее состояние");
+  await click("Завершить сеансы");
+  await click("Отмена");
+  await click("Завершить сеансы");
+  await click("Подтвердить выход");
+  await seen("new-agent · Завершено сеансов 1.");
+  await seen("Сеансы завершены администратором");
+  await seen("Активных сеансов нет.");
+  await guest.getByRole("button", { name: "Обновить список" }).click();
+  await guest.getByText("Вход в кабинет", { exact: true }).waitFor();
+  await guest.close();
   await click("Запуск");
   await seen("Проверка запуска");
   await seen("Профиль опубликован, указан способ связи с поддержкой.");

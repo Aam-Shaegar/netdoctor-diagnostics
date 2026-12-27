@@ -22,6 +22,117 @@
         "title": "AccessPolicy",
         "type": "object"
       },
+      "AccountActivity": {
+        "additionalProperties": false,
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/ActiveAccount"
+            },
+            "maxItems": 100,
+            "title": "Accounts",
+            "type": "array"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/AccountEvent"
+            },
+            "maxItems": 25,
+            "title": "Events",
+            "type": "array"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 80,
+                "pattern": "^[a-zA-Z0-9_-]+={0,2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "since",
+          "events",
+          "next",
+          "accounts",
+          "truncated"
+        ],
+        "title": "AccountActivity",
+        "type": "object"
+      },
+      "AccountEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9_-]{2,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
+          "category": {
+            "enum": [
+              "sessions",
+              "people",
+              "settings",
+              "operation"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "kind": {
+            "pattern": "^[a-z_]+\\.[a-z_]+$",
+            "title": "Kind",
+            "type": "string"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9_-]{2,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          }
+        },
+        "required": [
+          "at",
+          "author",
+          "subject",
+          "kind",
+          "category"
+        ],
+        "title": "AccountEvent",
+        "type": "object"
+      },
       "Activation": {
         "additionalProperties": false,
         "properties": {
@@ -47,6 +158,111 @@
           "credential"
         ],
         "title": "Activation",
+        "type": "object"
+      },
+      "ActiveAccount": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "latest": {
+            "format": "date-time",
+            "title": "Latest",
+            "type": "string"
+          },
+          "login": {
+            "pattern": "^[a-z0-9_-]{2,40}$",
+            "title": "Login",
+            "type": "string"
+          },
+          "others": {
+            "minimum": 0.0,
+            "title": "Others",
+            "type": "integer"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "total": {
+            "minimum": 1.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "login",
+          "role",
+          "total",
+          "others",
+          "latest"
+        ],
+        "title": "ActiveAccount",
+        "type": "object"
+      },
+      "ActivityFilter": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sessions",
+                  "people",
+                  "settings",
+                  "operation"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "all",
+                "type": "string"
+              }
+            ],
+            "default": "all",
+            "title": "Category"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 80,
+                "pattern": "^[a-zA-Z0-9_-]+={0,2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor"
+          },
+          "interval": {
+            "default": "week",
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Interval",
+            "type": "string"
+          },
+          "login": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9_-]{2,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login"
+          }
+        },
+        "title": "ActivityFilter",
         "type": "object"
       },
       "Advice": {
@@ -654,6 +870,21 @@
           "login"
         ],
         "title": "DirectoryEntry",
+        "type": "object"
+      },
+      "Disconnected": {
+        "additionalProperties": false,
+        "properties": {
+          "revoked": {
+            "minimum": 0.0,
+            "title": "Revoked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revoked"
+        ],
+        "title": "Disconnected",
         "type": "object"
       },
       "Employee": {
@@ -5447,6 +5678,134 @@
           }
         ],
         "summary": "Policy"
+      }
+    },
+    "/api/v1/team/activity": {
+      "post": {
+        "operationId": "activity_api_v1_team_activity_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityFilter"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountActivity"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Activity"
+      }
+    },
+    "/api/v1/team/{user}/sessions": {
+      "delete": {
+        "operationId": "disconnect_api_v1_team__user__sessions_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Disconnected"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Disconnect"
       }
     },
     "/downloads/{file}": {

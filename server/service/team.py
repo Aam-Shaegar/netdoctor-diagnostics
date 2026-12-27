@@ -7,6 +7,9 @@ from uuid import UUID, uuid4
 from ..domain import Invitation, Rejected, Role, Staff
 from . import Service
 
+WINDOWS = {"day": 1, "week": 7, "month": 30}
+PAGE = 25
+
 
 class Team:
     def __init__(self, core: Service):
@@ -15,6 +18,55 @@ class Team:
     def read(self, token: str) -> dict[str, Any]:
         with self.core.authorized(token, Role.ADMIN) as (tx, actor):
             return tx.team(actor.org, self.core.now())
+
+    def activity(
+        self, token: str, interval: str, category: str, login: str | None, cursor: str | None
+    ) -> dict[str, Any]:
+        with self.core.authorized(token, Role.ADMIN) as (tx, actor):
+            now = self.core.now()
+            since = now - timedelta(days=WINDOWS[interval])
+            context = ["activity.v1", str(actor.org), str(actor.session), interval, category, login]
+            before, sequence = None, None
+            if cursor:
+                page = self.core.vault.read_cursor(cursor)
+                if not page or page.get("scope") != context or page["until"] <= now.timestamp():
+                    raise Rejected(409, "stale_activity_page")
+                before = datetime.fromisoformat(page["before"])
+                sequence = page["seq"]
+                since = datetime.fromisoformat(page["since"])
+            rows = tx.activity(actor.org, since, category, login, before, sequence, PAGE + 1)
+            more = None
+            if len(rows) > PAGE:
+                rows.pop()
+                last = rows[-1]
+                more = self.core.vault.seal(
+                    {
+                        "scope": context,
+                        "since": since.isoformat(),
+                        "before": last["at"].isoformat(),
+                        "seq": last["seq"],
+                        "until": int((now + timedelta(minutes=10)).timestamp()),
+                    }
+                ).decode("ascii")
+            for row in rows:
+                del row["seq"]
+            accounts = tx.active_accounts(actor, now, login) if not cursor else []
+            return {
+                "since": since,
+                "events": rows,
+                "next": more,
+                "accounts": accounts[:100],
+                "truncated": len(accounts) > 100,
+            }
+
+    def disconnect(self, token: str, user: UUID) -> dict[str, int]:
+        with self.core.authorized(token, Role.ADMIN, step=True) as (tx, actor):
+            count = tx.disconnect(actor, user, self.core.now())
+            if count is None:
+                raise Rejected(404, "staff_not_found")
+            if count:
+                tx.audit(actor.org, actor.user, "staff.disconnected", user)
+            return {"revoked": count}
 
     def policy(self, token: str, revision: int, required: bool) -> dict[str, int]:
         with self.core.authorized(token, Role.ADMIN, step=True) as (tx, actor):

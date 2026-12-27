@@ -12,6 +12,67 @@ class TeamQueries:
     conn: psycopg.Connection[tuple[Any, ...]]
     bound: UUID | None
 
+    def activity(
+        self,
+        org: UUID,
+        since: datetime,
+        category: str,
+        login: str | None,
+        before: datetime | None,
+        sequence: int | None,
+        limit: int,
+    ) -> list[dict[str, Any]]:
+        with self.conn.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(
+                """
+                SELECT seq,at,kind,author,subject,category FROM account_activity
+                WHERE org=%s AND at>=%s AND (%s='all' OR category=%s)
+                AND (%s::text IS NULL OR author=%s OR subject=%s)
+                AND (%s::timestamptz IS NULL OR (at,seq)<(%s,%s))
+                ORDER BY at DESC,seq DESC LIMIT %s
+                """,
+                (
+                    org,
+                    since,
+                    category,
+                    category,
+                    login,
+                    login,
+                    login,
+                    before,
+                    before,
+                    sequence,
+                    limit,
+                ),
+            ).fetchall()
+
+    def active_accounts(
+        self, actor: Actor, now: datetime, login: str | None
+    ) -> list[dict[str, Any]]:
+        with self.conn.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(
+                """
+                SELECT u.id,u.login,u.role,COUNT(*) AS total,
+                    COUNT(*) FILTER (WHERE s.id<>%s) AS others,MAX(s.expires_at) AS latest
+                FROM sessions s JOIN staff u ON (u.org,u.id)=(s.org,s.staff_id)
+                WHERE s.org=%s AND s.revoked_at IS NULL AND s.expires_at>%s AND u.enabled
+                AND (%s::text IS NULL OR u.login=%s)
+                GROUP BY u.org,u.id ORDER BY u.login LIMIT 101
+                """,
+                (actor.session, actor.org, now, login, login),
+            ).fetchall()
+
+    def disconnect(self, actor: Actor, user: UUID, now: datetime) -> int | None:
+        if not self.conn.execute(
+            "SELECT 1 FROM staff WHERE org=%s AND id=%s FOR KEY SHARE", (actor.org, user)
+        ).fetchone():
+            return None
+        return self.conn.execute(
+            "UPDATE sessions SET revoked_at=%s WHERE org=%s AND staff_id=%s AND id<>%s "
+            "AND revoked_at IS NULL AND expires_at>%s",
+            (now, actor.org, user, actor.session, now),
+        ).rowcount
+
     def team(self, org: UUID, now: datetime) -> dict[str, Any]:
         with self.conn.cursor(row_factory=dict_row) as cursor:
             settings = cursor.execute(

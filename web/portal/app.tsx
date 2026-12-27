@@ -14,6 +14,7 @@ import "./style.css";
 import "./launch.css";
 import "./rules.css";
 import "./monthly.css";
+import "./activity.css";
 
 function Brand() {
   const { current } = useCompany();

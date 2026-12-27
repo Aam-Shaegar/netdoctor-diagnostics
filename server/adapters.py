@@ -7,7 +7,7 @@ from typing import Any
 from uuid import UUID
 
 import pyotp
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 
 
 class Vault:
@@ -28,6 +28,12 @@ class Vault:
 
     def open(self, content: bytes) -> dict[str, Any]:
         return json.loads(self.cipher.decrypt(content))
+
+    def read_cursor(self, token: str) -> dict[str, Any] | None:
+        try:
+            return self.open(token.encode("ascii"))
+        except InvalidToken:
+            return None
 
     def verify_factor(self, sealed: bytes, otp: str, now: datetime) -> int | None:
         factor = pyotp.TOTP(self.open(sealed)["factor"])

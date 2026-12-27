@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { Activity } from "./Activity";
 import { Launch, type Section } from "./Launch";
 import {
   ListChecks,
+  History,
   ChevronDown,
   Building2,
   SlidersHorizontal,
@@ -216,6 +218,7 @@ export function Admin({ api, session }: PageProps) {
             ["company", "Профиль", Building2],
             ["people", "Команда", Users],
             ["settings", "Правила и тарифы", SlidersHorizontal],
+            ["activity", "Журнал", History],
           ] as const
         ).map(([id, title, Icon]) => (
           <button
@@ -242,6 +245,9 @@ export function Admin({ api, session }: PageProps) {
       </div>
       {data ? (
         <>
+          {section === "activity" && (
+            <Activity key={refresh} api={api} people={data.staff} />
+          )}
           <div hidden={section !== "settings"}>
             <Settings
               key={data.policy.revision}

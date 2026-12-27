@@ -21,11 +21,13 @@ export interface API {
   get<T>(route: string): Promise<T>;
   post<T>(route: string, value?: unknown): Promise<T>;
   put<T>(route: string, value: unknown): Promise<T>;
-  remove(route: string): Promise<void>;
+  remove<T = void>(route: string): Promise<T>;
 }
 export type PageProps = { api: API; session: Session };
 
 const messages: Record<string, string> = {
+  stale_activity_page:
+    "Журнал изменился или время просмотра истекло. Запросите события заново.",
   login_reserved: "Логин занят сотрудником или действующим приглашением.",
   invitation_missing:
     "Приглашение уже использовано или отозвано. Обновите список.",

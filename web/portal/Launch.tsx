@@ -15,7 +15,7 @@ import { type API, time, useResource } from "./api";
 import { Wait } from "./common";
 import { saveJSON } from "./export";
 
-export type Section = "launch" | "people" | "settings" | "company";
+export type Section = "launch" | "people" | "settings" | "company" | "activity";
 interface Status {
   organization: string;
   site: Site | null;
