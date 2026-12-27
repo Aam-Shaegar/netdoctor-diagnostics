@@ -1,0 +1,111 @@
+:is(:root, div, label)[data-palette="teal"] {
+  --teal: #007557;
+  --dark: #102c33;
+  --wash: #e6f7f0;
+  --shine: #9beaca;
+}
+:is(:root, div, label)[data-palette="blue"] {
+  --teal: #1958bb;
+  --dark: #102948;
+  --wash: #e7f1ff;
+  --shine: #add9ff;
+}
+:is(:root, div, label)[data-palette="violet"] {
+  --teal: #6740bb;
+  --dark: #282343;
+  --wash: #f0ebff;
+  --shine: #cfbcff;
+}
+:is(:root, div, label)[data-palette="berry"] {
+  --teal: #a4255a;
+  --dark: #402136;
+  --wash: #fff0f5;
+  --shine: #ffbddb;
+}
+:is(:root, div, label)[data-palette="forest"] {
+  --teal: #327138;
+  --dark: #1c3629;
+  --wash: #eaf5e9;
+  --shine: #b6ecab;
+}
+:is(:root, div, label)[data-palette="amber"] {
+  --teal: #a0480a;
+  --dark: #39291f;
+  --wash: #fff1df;
+  --shine: #ffd499;
+}
+[data-palette] .primary {
+  background: var(--teal);
+}
+[data-palette] .primary:hover:enabled,
+[data-palette] a.primary:hover {
+  background: var(--dark);
+}
+.wordmark {
+  min-width: 0;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  font-weight: 690;
+  letter-spacing: -0.035em;
+}
+.wordmark-label {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.monogram,
+.company-logo {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+.company-logo {
+  background: white;
+  object-fit: contain;
+}
+.monogram {
+  background: var(--teal);
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  color: white;
+  letter-spacing: -0.02em;
+}
+.contact-box,
+.contact-box a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.contact-box {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+  padding: 22px 26px;
+  background: var(--wash);
+  border-radius: 16px;
+  margin-bottom: 22px;
+}
+.contact-box .buttons {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+}
+.contact-box .buttons > * {
+  min-width: 0;
+  font-size: 14px;
+  color: var(--teal);
+  font-weight: 600;
+  text-decoration: none;
+}
+.contact-box a:hover {
+  text-decoration: underline;
+}
+.contact-box small {
+  margin-top: 5px;
+  color: var(--ink);
+}

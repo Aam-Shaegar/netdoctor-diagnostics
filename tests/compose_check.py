@@ -41,13 +41,22 @@ def main():
     with tempfile.TemporaryDirectory() as root:
         lab = render(root, "lab")
         assert not lab["postgres"].get("ports")
+        local_site = json.loads(lab["cabinet"]["environment"]["ND_LAB_SITE"])
+        assert local_site["alpha"] == lab["cabinet"]["environment"]["ND_WEB_POINT"]
         for name in ("cabinet", "alpha", "beta"):
             assert lab[name]["ports"][0]["host_ip"] == "127.0.0.1"
             assert len(lab[name]["networks"]) == 2
         assert grants(lab, "delivery") == {"nd_delivery"}
         assert "owner" not in grants(lab, "cabinet")
         assert grants(lab, "east").isdisjoint(grants(lab, "west"))
-        for layouts in (("service",), ("service", "publish"), ("point",), ("observer",)):
+        for layouts in (
+            ("service",),
+            ("service", "publish"),
+            ("service", "company"),
+            ("service", "company", "publish"),
+            ("point",),
+            ("observer",),
+        ):
             services = render(root, *layouts)
             for service in services.values():
                 assert "@sha256:" in service["image"]
@@ -58,6 +67,8 @@ def main():
                 assert grants(services, "worker") == {"worker-db", "ca", "partners"}
                 assert "worker-db" not in grants(services, "cabinet")
                 assert grants(services, "edge") == {"tls-cert", "tls-key"}
+                assert ("company-site" in grants(services, "cabinet")) == ("company" in layouts)
+                assert "company-site" not in grants(services, "worker")
                 assert ("ND_PUBLICATION_DIR" in services["cabinet"]["environment"]) == (
                     "publish" in layouts
                 )

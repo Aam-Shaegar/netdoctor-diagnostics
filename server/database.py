@@ -3,6 +3,7 @@ import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from uuid import UUID
 
 import psycopg
 from psycopg.conninfo import conninfo_to_dict
@@ -71,7 +72,9 @@ def migrate(dsn: str, through: str | None = None) -> list[str]:
 
 
 class Database:
-    def __init__(self, dsn: str, capacity: int = 8):
+    def __init__(self, dsn: str, capacity: int = 8, *, organization: str | None = None):
+        self.organization = organization
+        self.bound: UUID | None = None
         self.pool = ConnectionPool(
             dsn,
             min_size=1,
@@ -84,6 +87,15 @@ class Database:
 
     def start(self) -> None:
         self.pool.open(wait=True, timeout=8)
+        if self.organization:
+            with self.pool.connection() as conn:
+                row = conn.execute(
+                    "SELECT id FROM organizations WHERE slug=%s AND retired_at IS NULL",
+                    (self.organization,),
+                ).fetchone()
+                if not row:
+                    raise RuntimeError("Организация сайта не подключена")
+                self.bound = row[0]
 
     def close(self) -> None:
         self.pool.close()
@@ -94,7 +106,7 @@ class Database:
             conn.execute("SET LOCAL statement_timeout = '4s'")
             conn.execute("SET LOCAL lock_timeout = '2s'")
             conn.execute("SET LOCAL TIME ZONE 'UTC'")
-            yield Queries(conn)
+            yield Queries(conn, self.bound)
 
     def delivery_health(self) -> dict[str, float]:
         with self.transaction() as tx:
@@ -106,6 +118,14 @@ class Database:
                 "SELECT NOT pg_is_in_recovery() AND current_setting('transaction_read_only') = 'off'"
             ).fetchone()
             if not writable or not writable[0]:
+                return False
+            if (
+                self.organization
+                and not conn.execute(
+                    "SELECT 1 FROM organizations WHERE id=%s AND slug=%s AND enabled",
+                    (self.bound, self.organization),
+                ).fetchone()
+            ):
                 return False
             known: dict[str, str] = dict(conn.execute("SELECT name,digest FROM schema_versions"))
             root = Path(__file__).with_name("migrations")

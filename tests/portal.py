@@ -7,10 +7,11 @@ from pathlib import Path
 import httpx
 import psycopg
 
+from common.site import Site
 from server.app import create
 from tests.api_helpers import Harness, isolated, restricted
 from tests.client import binary
-from tests.live import issue, serve
+from tests.live import issue, serve_at
 from tests.test_accounting import impair
 
 
@@ -52,8 +53,19 @@ def main():
             conn.execute(
                 "UPDATE organizations SET minute_minor=350,visit_minor=5000,monthly_cap=75,line_minor=125"
             )
+
+        def cabinet(port):
+            site = Site(
+                format="site.v1",
+                organization="north",
+                service=f"http://127.0.0.1:{port}",
+                alpha="http://localhost:8711",
+                beta="http://127.0.0.1:8712",
+            )
+            return create(restricted(dsn), api.key, lambda: api.now, site=site)
+
         with (
-            serve(create(restricted(dsn), api.key, lambda: api.now), 0) as port,
+            serve_at(cabinet) as port,
             httpx.Client(base_url=f"http://127.0.0.1:{port}/api/v1/", trust_env=False) as http,
         ):
             seed(http, api)
@@ -83,6 +95,7 @@ def main():
             ]
             assert api.query("SELECT report_days FROM organizations WHERE slug='north'") == [(10,)]
             assert api.query("SELECT count(*) FROM active_lines") == [(4,)]
+            assert api.query("SELECT count(*) FROM company_profiles") == [(3,)]
             print(
                 "Состояния карточек, инцидента, политик и четырёх линий подтверждены в PostgreSQL"
             )

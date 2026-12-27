@@ -33,6 +33,9 @@ def check(root: Path, restart: bool):
         for layout in ("portal", "install"):
             for resource in ("", "app.js", "app.css"):
                 assert http.get(ORIGIN + "/" + layout + "/" + resource).is_success
+        site = http.get(ORIGIN + "/install/company.json").raise_for_status().json()["site"]
+        assert site["service"] == ORIGIN and site["organization"] == "lab"
+        assert http.get(ORIGIN + "/install/info.json").json()["point"] == site["alpha"]
         points(http)
         assert http.get(ORIGIN + "/internal/metrics").status_code == 404
         key = secret(root / "keys/metrics").decode()

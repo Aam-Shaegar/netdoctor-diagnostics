@@ -20,7 +20,7 @@ https://{$ND_HOST} {
     request_body {
         max_size 128KiB
     }
-    @allowed path /api/v1/* /portal /portal/* /install /install/*
+    @allowed path /api/v1/* /portal /portal/* /install /install/* /downloads/*
     handle @allowed {
         reverse_proxy 127.0.0.1:8710 {
             transport http {

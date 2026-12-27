@@ -19,6 +19,7 @@ from common.environment import enforce_https, managed
 from common.files import secret
 from common.metrics import instrument
 from common.publication import Publication
+from common.site import Site
 
 from .adapters import Vault, fingerprint
 from .database import Database, configured_dsn
@@ -26,10 +27,12 @@ from .domain import Rejected
 from .partner import PartnerHTTP
 from .service import Service, utc
 from .service.accounting import AccountingService
+from .service.company import Company
 from .service.dispatch import Integration
 from .service.operations import Operations
 from .transport import routes
 from .transport.accounting import routes as accounting_routes
+from .transport.company import routes as company_routes
 from .transport.dispatch import routes as dispatch_routes
 from .transport.install import origin
 from .transport.install import routes as install_routes
@@ -56,15 +59,18 @@ def create(
     partners: Path | None = None,
     publication: Publication | None = None,
     web_point: str | None = None,
+    site: Site | None = None,
 ) -> FastAPI:
-    point = origin(web_point)
-    database = Database(dsn)
+    point = origin(web_point or (site.alpha if site else None))
+    if site and point != site.alpha:
+        raise ValueError("Точка страницы установки не совпадает с профилем сайта")
+    database = Database(dsn, organization=site.organization if site else None)
     service = Service(database, Vault(key), now)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        await run_in_threadpool(database.start)
         try:
+            await run_in_threadpool(database.start)
             yield
         finally:
             await run_in_threadpool(database.close)
@@ -93,7 +99,7 @@ def create(
     @app.middleware("http")
     async def protect(request: Request, call_next: RequestResponseEndpoint) -> Response:
         try:
-            if request.url.path.startswith("/api/"):
+            if request.url.path.startswith("/api/") or request.url.path == "/install/company.json":
                 length = request.headers.get("content-length", "0")
                 if (
                     not length.isascii()
@@ -146,6 +152,7 @@ def create(
     app.include_router(operations_routes(Operations(service, partner)))
     root = Path(__file__).resolve().parents[1] / "dist"
     app.include_router(install_routes(publication, point))
+    app.include_router(company_routes(Company(service, site)))
     for page in ("portal", "install"):
         if (root / page).is_dir():
             app.mount("/" + page, StaticFiles(directory=root / page, html=True), name=page)
@@ -154,8 +161,16 @@ def create(
 
 
 def factory() -> FastAPI:
+    site_file = os.environ.get("ND_SITE_FILE")
+    site = Site.load(Path(site_file)) if site_file else None
+    if local_site := os.getenv("ND_LAB_SITE"):
+        if site or managed():
+            raise ValueError("Нельзя смешивать стенд с отдельной установкой")
+        site = Site.model_validate_json(local_site)
+        if not site.local or site.organization != "lab":
+            raise ValueError("Для временного стенда разрешены только локальные адреса")
     if managed():
-        enforce_https(os.environ.get("ND_WEB_POINT", ""))
+        enforce_https(site.alpha if site else os.environ.get("ND_WEB_POINT", ""))
         if os.getenv("ND_ALLOW_TEST_DOWNLOADS") == "1":
             raise ValueError("Стенд и рабочая среда не раздают тестовые сборки")
     file = os.environ.get("ND_PARTNERS_FILE")
@@ -175,4 +190,5 @@ def factory() -> FastAPI:
         partners=Path(file) if file else None,
         publication=catalog,
         web_point=os.environ.get("ND_WEB_POINT"),
+        site=site,
     )

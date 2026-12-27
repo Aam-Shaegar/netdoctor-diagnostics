@@ -261,6 +261,40 @@
         "title": "Cluster",
         "type": "object"
       },
+      "CompanyPanel": {
+        "additionalProperties": false,
+        "properties": {
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileVersion"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "organization": {
+            "pattern": "^[a-z0-9_-]{2,40}$",
+            "title": "Organization",
+            "type": "string"
+          },
+          "site": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Site"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "organization",
+          "site",
+          "history"
+        ],
+        "title": "CompanyPanel",
+        "type": "object"
+      },
       "ComparisonGroup": {
         "additionalProperties": false,
         "properties": {
@@ -1500,6 +1534,189 @@
         "title": "Problem",
         "type": "object"
       },
+      "Profile": {
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "const": "profile.v1",
+            "title": "Format",
+            "type": "string"
+          },
+          "greeting": {
+            "maxLength": 160,
+            "title": "Greeting",
+            "type": "string"
+          },
+          "hours": {
+            "maxLength": 80,
+            "title": "Hours",
+            "type": "string"
+          },
+          "initials": {
+            "pattern": "^[A-ZА-ЯЁ0-9]{1,3}$",
+            "title": "Initials",
+            "type": "string"
+          },
+          "logo": {
+            "anyOf": [
+              {
+                "maxLength": 49152,
+                "minLength": 49152,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo"
+          },
+          "name": {
+            "maxLength": 56,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "palette": {
+            "enum": [
+              "teal",
+              "blue",
+              "violet",
+              "berry",
+              "forest",
+              "amber"
+            ],
+            "title": "Palette",
+            "type": "string"
+          },
+          "phone": {
+            "maxLength": 26,
+            "title": "Phone",
+            "type": "string"
+          },
+          "support_url": {
+            "maxLength": 240,
+            "title": "Support Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "format",
+          "name",
+          "initials",
+          "palette",
+          "greeting",
+          "phone",
+          "hours",
+          "support_url"
+        ],
+        "title": "Profile",
+        "type": "object"
+      },
+      "ProfileChange": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "$ref": "#/components/schemas/Profile"
+          },
+          "revision": {
+            "maximum": 2000000000.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "profile"
+        ],
+        "title": "ProfileChange",
+        "type": "object"
+      },
+      "ProfileVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "changed_at": {
+            "format": "date-time",
+            "title": "Changed At",
+            "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/Profile"
+          },
+          "revision": {
+            "maximum": 2000000000.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "profile",
+          "changed_at"
+        ],
+        "title": "ProfileVersion",
+        "type": "object"
+      },
+      "PublicCompany": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_clients": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Clients",
+            "type": "array"
+          },
+          "format": {
+            "const": "company.v1",
+            "title": "Format",
+            "type": "string"
+          },
+          "grant_seconds": {
+            "title": "Grant Seconds",
+            "type": "integer"
+          },
+          "installation": {
+            "format": "uuid",
+            "title": "Installation",
+            "type": "string"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Profile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "report_days": {
+            "title": "Report Days",
+            "type": "integer"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "site": {
+            "$ref": "#/components/schemas/Site"
+          }
+        },
+        "required": [
+          "format",
+          "site",
+          "installation",
+          "revision",
+          "profile",
+          "report_days",
+          "grant_seconds",
+          "allowed_clients"
+        ],
+        "title": "PublicCompany",
+        "type": "object"
+      },
       "Quality": {
         "additionalProperties": false,
         "properties": {
@@ -1930,6 +2147,45 @@
         "title": "Settings",
         "type": "object"
       },
+      "Site": {
+        "additionalProperties": false,
+        "properties": {
+          "alpha": {
+            "maxLength": 280,
+            "title": "Alpha",
+            "type": "string"
+          },
+          "beta": {
+            "maxLength": 280,
+            "title": "Beta",
+            "type": "string"
+          },
+          "format": {
+            "const": "site.v1",
+            "title": "Format",
+            "type": "string"
+          },
+          "organization": {
+            "pattern": "^[a-z0-9_-]{2,40}$",
+            "title": "Organization",
+            "type": "string"
+          },
+          "service": {
+            "maxLength": 280,
+            "title": "Service",
+            "type": "string"
+          }
+        },
+        "required": [
+          "format",
+          "organization",
+          "service",
+          "alpha",
+          "beta"
+        ],
+        "title": "Site",
+        "type": "object"
+      },
       "StaffResult": {
         "additionalProperties": false,
         "properties": {
@@ -2294,6 +2550,183 @@
           }
         ],
         "summary": "Outcomes"
+      }
+    },
+    "/api/v1/company": {
+      "get": {
+        "operationId": "read_company_api_v1_company_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyPanel"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Company"
+      },
+      "put": {
+        "operationId": "publish_api_v1_company_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Publish"
+      }
+    },
+    "/api/v1/company/preview": {
+      "post": {
+        "operationId": "preview_api_v1_company_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Profile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview"
       }
     },
     "/api/v1/incidents": {
@@ -3615,6 +4048,62 @@
           }
         },
         "summary": "Ready"
+      }
+    },
+    "/install/company.json": {
+      "get": {
+        "operationId": "published_install_company_json_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PublicCompany"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Published Install Company Json Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Published"
       }
     },
     "/install/info.json": {

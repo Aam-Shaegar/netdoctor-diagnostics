@@ -4,6 +4,7 @@ from uuid import UUID
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
+from common.site import Site
 from server.domain import Receipt, TicketEvent
 from server.partner import Endpoint, PartnerHTTP
 from server.review import Plan
@@ -19,7 +20,9 @@ from tools.documentation import check, examples, target
 def test_references_and_examples():
     counts = check()
     assert counts["internal"] and counts["external"] and counts["lab"]
-    assert counts["json"] == 9
+    assert counts["json"] == 10
+    (site,) = examples("docs/operations/company.md")
+    assert Site.model_validate(site).organization == "north"
     new, link, receipt = examples("docs/api/sharing.md")
     NewCase.model_validate(new)
     LinkRequest.model_validate(link)

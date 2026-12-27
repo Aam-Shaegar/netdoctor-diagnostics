@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 
 import psycopg
 
-from ..domain import Actor, Case, Grant, Receipt, Role, Staff, StoredReport
+from ..domain import Actor, Case, Grant, Receipt, Rejected, Role, Staff, StoredReport
 from .accounting import Accounting
 from .dispatch import DispatchQueries
 from .operations import OperationsQueries
@@ -15,8 +15,19 @@ def millis(when: datetime) -> int:
 
 
 class Queries(Accounting, DispatchQueries, OperationsQueries):
-    def __init__(self, conn: psycopg.Connection[tuple[Any, ...]]):
+    def __init__(self, conn: psycopg.Connection[tuple[Any, ...]], bound: UUID | None = None):
         self.conn = conn
+        self.bound = bound
+
+    def organization(self, slug: str) -> UUID | None:
+        row = self.conn.execute(
+            "SELECT id FROM organizations WHERE slug=%s AND enabled FOR KEY SHARE",
+            (slug,),
+        ).fetchone()
+        if not row or (self.bound and row[0] != self.bound):
+            return None
+        self.tenant(row[0])
+        return row[0]
 
     def tenant(self, org: UUID) -> None:
         self.conn.execute("SELECT set_config('netdoctor.org',%s,true)", (str(org),))
@@ -40,8 +51,9 @@ class Queries(Accounting, DispatchQueries, OperationsQueries):
     def login(self, org: str, name: str, proof: bytes) -> Staff | None:
         row = self.conn.execute(
             "SELECT s.org,s.id,s.role,s.factor FROM staff s JOIN organizations o ON o.id=s.org "
-            "WHERE o.slug=%s AND s.login=%s AND s.credential=%s AND s.enabled AND o.enabled FOR UPDATE OF s FOR KEY SHARE OF o",
-            (org, name, proof),
+            "WHERE o.slug=%s AND s.login=%s AND s.credential=%s AND s.enabled AND o.enabled "
+            "AND (%s::uuid IS NULL OR s.org=%s) FOR UPDATE OF s FOR KEY SHARE OF o",
+            (org, name, proof, self.bound, self.bound),
         ).fetchone()
         return Staff(row[0], row[1], Role(row[2]), row[3]) if row else None
 
@@ -66,8 +78,9 @@ class Queries(Accounting, DispatchQueries, OperationsQueries):
             "SELECT s.org,s.staff_id,u.role,s.id,s.stepped_until "
             "FROM sessions s JOIN staff u ON (u.org,u.id)=(s.org,s.staff_id) "
             "JOIN organizations o ON o.id=s.org WHERE s.token_hash=%s AND s.revoked_at IS NULL "
-            "AND s.expires_at>%s AND u.enabled AND o.enabled FOR SHARE OF s,u FOR KEY SHARE OF o",
-            (digest, now),
+            "AND s.expires_at>%s AND u.enabled AND o.enabled "
+            "AND (%s::uuid IS NULL OR s.org=%s) FOR SHARE OF s,u FOR KEY SHARE OF o",
+            (digest, now, self.bound, self.bound),
         ).fetchone()
         if not row:
             return None
@@ -150,8 +163,8 @@ class Queries(Accounting, DispatchQueries, OperationsQueries):
             "SELECT g.id,g.org,g.case_id,g.expires_at,g.attempts,g.consumed_at IS NOT NULL,"
             "o.report_days,g.digest FROM grants g JOIN organizations o ON g.org=o.id "
             "WHERE g.prefix=%s AND g.revoked_at IS NULL AND g.expires_at>%s "
-            "AND g.attempts<5 AND o.enabled FOR UPDATE OF g",
-            (prefix, now),
+            "AND g.attempts<5 AND o.enabled AND (%s::uuid IS NULL OR g.org=%s) FOR UPDATE OF g",
+            (prefix, now, self.bound, self.bound),
         ).fetchone()
         return (Grant(*row[:-1]), row[-1]) if row else None
 
@@ -173,12 +186,14 @@ class Queries(Accounting, DispatchQueries, OperationsQueries):
     def replay(self, key: UUID) -> tuple[Receipt, bytes] | None:
         self.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,741))", (str(key),))
         row = self.conn.execute(
-            "SELECT id,expires_at,fingerprint,revoked_at IS NULL AND erased_at IS NULL "
+            "SELECT id,expires_at,fingerprint,revoked_at IS NULL AND erased_at IS NULL,org "
             "FROM receipts WHERE operation=%s FOR UPDATE",
             (key,),
         ).fetchone()
         if not row:
             return None
+        if self.bound and row[4] != self.bound:
+            raise Rejected(409, "idempotency_conflict")
         return Receipt(row[0], millis(row[1]), "linked" if row[3] else "revoked"), row[2]
 
     def blocked(self, operation: UUID) -> bool:
@@ -190,8 +205,9 @@ class Queries(Accounting, DispatchQueries, OperationsQueries):
 
     def locate(self, operation: UUID, digest: bytes, now: datetime) -> Receipt | None:
         row = self.conn.execute(
-            "SELECT id,expires_at,revoked_at IS NULL FROM receipts WHERE operation=%s AND revoke_hash=%s AND erased_at IS NULL AND expires_at>%s",
-            (operation, digest, now),
+            "SELECT id,expires_at,revoked_at IS NULL FROM receipts WHERE operation=%s AND revoke_hash=%s AND erased_at IS NULL AND expires_at>%s "
+            "AND (%s::uuid IS NULL OR org=%s)",
+            (operation, digest, now, self.bound, self.bound),
         ).fetchone()
         return Receipt(row[0], millis(row[1]), "linked" if row[2] else "revoked") if row else None
 
@@ -247,8 +263,8 @@ class Queries(Accounting, DispatchQueries, OperationsQueries):
         row = self.conn.execute(
             "UPDATE receipts SET revoked_at=coalesce(revoked_at,%s),"
             "erased_at=CASE WHEN %s THEN coalesce(erased_at,%s) ELSE erased_at END "
-            "WHERE id=%s AND revoke_hash=%s RETURNING org",
-            (now, erase, now, receipt_id, digest),
+            "WHERE id=%s AND revoke_hash=%s AND (%s::uuid IS NULL OR org=%s) RETURNING org",
+            (now, erase, now, receipt_id, digest, self.bound, self.bound),
         ).fetchone()
         if not row:
             return None

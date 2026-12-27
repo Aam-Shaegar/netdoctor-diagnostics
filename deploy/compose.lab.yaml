@@ -94,6 +94,9 @@ services:
       ND_DATABASE_URL_FILE: /run/secrets/nd_api
       ND_VAULT_FILE: /run/secrets/vault
       ND_WEB_POINT: "http://127.0.0.1:${ND_ALPHA_PORT:-8711}"
+      ND_LAB_SITE: >-
+        {"format":"site.v1","organization":"lab","service":"http://127.0.0.1:${ND_WEB_PORT:-8710}",
+        "alpha":"http://127.0.0.1:${ND_ALPHA_PORT:-8711}","beta":"http://127.0.0.1:${ND_BETA_PORT:-8712}"}
       ND_METRICS_FILE: /run/secrets/metrics
     ports: ["127.0.0.1:${ND_WEB_PORT:-8710}:8710"]
     secrets: [vault, nd_api, metrics]

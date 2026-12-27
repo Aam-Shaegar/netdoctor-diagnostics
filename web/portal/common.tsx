@@ -6,7 +6,11 @@ export function Problem({ text, retry }: { text: string; retry?: () => void }) {
   return (
     <div className="notice" role="alert">
       {text}
-      {retry && <button onClick={retry}>Повторить</button>}
+      {retry && (
+        <button type="button" onClick={retry}>
+          Повторить
+        </button>
+      )}
     </div>
   );
 }

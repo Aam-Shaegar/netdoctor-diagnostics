@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import httpx
 import pytest
 from cryptography.fernet import Fernet
@@ -60,3 +62,18 @@ async def test_no_catalog_is_explicit():
         assert info["point"] == "https://control.example" and info["publisher"] is None
         assert not info["artifacts"]
         assert (await client.get("/downloads/catalog.sig")).status_code == 404
+
+
+def test_edge_publishes_only_public_paths():
+    edge = (Path(__file__).parents[1] / "deploy/service.Caddyfile").read_text()
+    rules = [line.strip().split()[2:] for line in edge.splitlines() if "@allowed path " in line]
+    assert len(rules) == 1
+    assert set(rules[0]) == {
+        "/api/v1/*",
+        "/portal",
+        "/portal/*",
+        "/install",
+        "/install/*",
+        "/downloads/*",
+    }
+    assert "respond 404" in edge

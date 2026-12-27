@@ -20,6 +20,7 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO nd_api, nd_delivery, nd_review;
 GRANT EXECUTE ON FUNCTION take_review(uuid,bytea) TO nd_review;
 GRANT SELECT (expires_at), DELETE ON review_permits TO nd_delivery;
+GRANT SELECT, INSERT, DELETE ON company_profiles TO nd_api;
 GRANT SELECT ON schema_versions TO nd_api, nd_delivery;
 GRANT SELECT ON delivery_health TO nd_api;
 GRANT SELECT, INSERT, UPDATE ON delivery_health TO nd_delivery;

@@ -36,7 +36,7 @@ details summary {
   justify-content: space-between;
 }
 .mast .width {
-  height: 74px;
+  min-height: 74px;
 }
 .mast a,
 .intro a,
@@ -45,12 +45,15 @@ details summary {
   cursor: pointer;
 }
 .identity {
+  min-width: 0;
+  max-width: 60%;
   color: var(--ink);
   font-weight: 730;
   font-size: 23px;
   letter-spacing: -0.04em;
 }
 nav {
+  flex-shrink: 0;
   gap: 34px;
 }
 nav a {
@@ -87,7 +90,7 @@ small svg.lucide {
 .eyebrow span {
   width: 8px;
   height: 8px;
-  background: #00a477;
+  background: var(--teal);
   border-radius: 50%;
   box-shadow: 0 0 0 4px var(--wash);
   margin-left: 4px;
@@ -99,10 +102,11 @@ h1 {
   margin: 19px 0 22px;
 }
 em {
-  color: #00815f;
+  color: var(--teal);
   font-style: normal;
 }
 .intro > div > p {
+  overflow-wrap: anywhere;
   font-size: 18px;
   line-height: 1.55;
   max-width: 510px;
@@ -127,7 +131,8 @@ em {
   margin: 0;
   color: white;
   background:
-    radial-gradient(circle at 110% -12%, #246361, transparent 58%), #102c33;
+    radial-gradient(circle at 110% -12%, var(--teal), transparent 58%),
+    var(--dark);
   border-radius: 26px;
   padding: 31px 34px 22px;
   box-shadow: 0 20px 50px #13373b1a;

@@ -1,0 +1,10 @@
+services:
+  cabinet:
+    environment:
+      ND_SITE_FILE: /run/secrets/company-site
+    secrets:
+      - company-site
+
+secrets:
+  company-site:
+    file: "${ND_SECRETS:?}/site.json"

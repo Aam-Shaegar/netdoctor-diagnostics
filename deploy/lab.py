@@ -18,6 +18,7 @@ from cryptography.fernet import Fernet
 from psycopg.conninfo import make_conninfo
 
 from common.files import private
+from common.site import Site
 from control.lab import HOSTS, points, publish, stop
 from control.loopback import start
 from deploy.localdb import cluster
@@ -41,7 +42,11 @@ def configure(path: Path, env: dict[str, str]) -> tuple[dict[str, str], dict[str
     onboard(
         dsn, Vault(vault), "lab", {role.value: role for role in Role}, path / "private/staff.json"
     )
+    site = Site(format="site.v1", organization="lab", service=ORIGIN, alpha=HOSTS[0], beta=HOSTS[1])
+    site_file = path / "site.json"
+    site_file.write_text(site.model_dump_json())
     api = {
+        "ND_SITE_FILE": str(site_file),
         **env,
         "ND_DATABASE_URL": make_conninfo(dsn, options="-c role=nd_api"),
         "ND_VAULT_FILE": str(path / "keys/vault"),

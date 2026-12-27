@@ -1,5 +1,12 @@
 import { useState } from "react";
-import { ChevronDown, LockKeyhole } from "lucide-react";
+import {
+  ChevronDown,
+  LockKeyhole,
+  Building2,
+  SlidersHorizontal,
+  Users,
+} from "lucide-react";
+import { Company } from "./Company";
 import {
   useResource,
   useTask,
@@ -149,8 +156,8 @@ function Settings({
         </label>
         <NodeList selected={value.nodes} />
         <small className="wide">
-          Список ограничивает видимость узлов инженерам. Сетевые адреса
-          разрешает издатель при сборке приложения.
+          Список ограничивает видимость узлов инженерам. Сетевые адреса задаёт
+          владелец сайта в конфигурации сервера.
         </small>
         <label className="check wide">
           <input name="pilot" type="checkbox" defaultChecked={value.pilot} />{" "}
@@ -335,6 +342,9 @@ function Integration({ api, revision }: { api: API; revision: number }) {
 
 export function Admin({ api, session }: PageProps) {
   const task = useResource<Config>(api, "settings");
+  const [section, setSection] = useState<"company" | "people" | "settings">(
+    "company",
+  );
   const [notice, setNotice] = useState("");
   const data = task.data;
   const reload = async (msg: string) => {
@@ -345,11 +355,35 @@ export function Admin({ api, session }: PageProps) {
   return (
     <>
       <Heading
-        name="Политики и доступ"
+        name="Настройки компании"
         subtitle={"Организация " + session.organization}
       >
-        <Reload task={task} label="Обновить настройки" />
+        {section !== "company" && (
+          <Reload task={task} label="Обновить настройки" />
+        )}
       </Heading>
+      <div className="company-nav" role="group" aria-label="Раздел настроек">
+        {(
+          [
+            ["company", "Профиль", Building2],
+            ["people", "Команда", Users],
+            ["settings", "Правила и тарифы", SlidersHorizontal],
+          ] as const
+        ).map(([id, title, Icon]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={section === id}
+            onClick={() => {
+              setNotice("");
+              setSection(id);
+            }}
+          >
+            <Icon />
+            {title}
+          </button>
+        ))}
+      </div>
       <div className="scope-row">
         <LockKeyhole /> Изменения разрешены до{" "}
         {session.stepped_until
@@ -358,15 +392,27 @@ export function Admin({ api, session }: PageProps) {
         . Затем войдите с новым кодом.
       </div>
       {notice && <Note>{notice}</Note>}
+      <div hidden={section !== "company"}>
+        <Company api={api} />
+      </div>
       {data ? (
-        <div className="admin-grid">
-          <Settings
-            key={data.policy.revision}
-            api={api}
-            data={data}
-            reload={reload}
-          />
-          <div>
+        <>
+          <div hidden={section !== "settings"}>
+            <div className="admin-grid">
+              <Settings
+                key={data.policy.revision}
+                api={api}
+                data={data}
+                reload={reload}
+              />
+              <Integration
+                key={data.policy.revision}
+                api={api}
+                revision={data.policy.revision}
+              />
+            </div>
+          </div>
+          <div hidden={section !== "people"}>
             <section className="panel">
               <h2>Сотрудники</h2>
               <p>После изменения прав потребуется новый вход.</p>
@@ -386,13 +432,8 @@ export function Admin({ api, session }: PageProps) {
                 ),
               )}
             </section>
-            <Integration
-              key={data.policy.revision}
-              api={api}
-              revision={data.policy.revision}
-            />
           </div>
-        </div>
+        </>
       ) : (
         <Wait task={task} />
       )}

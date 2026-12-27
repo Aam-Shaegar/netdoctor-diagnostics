@@ -26,6 +26,7 @@ COLUMNS = {
     "retired_periods": "period,active,billable,total_minor",
 }
 PURGE_ORDER = (
+    "company_profiles",
     "review_permits",
     "incident_scope",
     "incidents",

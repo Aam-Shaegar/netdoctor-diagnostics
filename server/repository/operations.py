@@ -5,12 +5,36 @@ from uuid import UUID, uuid4
 
 import psycopg
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
 from ..domain import Actor, Case, Policy, StaffChange
 
 
 class OperationsQueries:
     conn: psycopg.Connection[tuple[Any, ...]]
+
+    def profiles(self, org: UUID, limit: int = 5) -> list[dict[str, Any]]:
+        with self.conn.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(
+                "SELECT revision,profile,changed_at FROM company_profiles "
+                "WHERE org=%s ORDER BY revision DESC LIMIT %s",
+                (org, limit),
+            ).fetchall()
+
+    def save_profile(self, org: UUID, revision: int, profile: dict[str, Any]) -> bool:
+        inserted = self.conn.execute(
+            "INSERT INTO company_profiles(org,revision,profile) "
+            "SELECT %s,%s,%s WHERE (SELECT coalesce(max(revision),0) FROM company_profiles WHERE org=%s)=%s "
+            "ON CONFLICT DO NOTHING",
+            (org, revision + 1, Jsonb(profile), org, revision),
+        )
+        if not inserted.rowcount:
+            return False
+        self.conn.execute(
+            "DELETE FROM company_profiles WHERE org=%s AND revision<=%s",
+            (org, revision + 1 - 5),
+        )
+        return True
 
     def configuration(self, org: UUID) -> dict[str, Any]:
         with self.conn.cursor(row_factory=dict_row) as cursor:

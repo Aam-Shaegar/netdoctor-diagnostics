@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Check as CheckPoint, OneSession } from "./Check";
 import "../shared.css";
+import { CompanyProvider, useCompany, Wordmark, Contacts } from "../company";
 import "./style.css";
 
 type Artifact = { target: string; file: string; size: number; sha256: string };
@@ -149,6 +150,8 @@ function Downloads({ data }: { data: Info }) {
 }
 
 function App() {
+  const { current, error: companyError, refresh } = useCompany();
+  const company = current?.profile;
   const [info, setInfo] = useState<Info>();
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -180,8 +183,7 @@ function App() {
       <header className="mast">
         <div className="width">
           <a className="identity" href="#home">
-            <img src="./mark.svg" alt="" width="34" height="34" />
-            NetDoctor
+            <Wordmark profile={company} />
           </a>
           <nav>
             <a href="#data">Какие данные</a>
@@ -202,12 +204,15 @@ function App() {
               Где прерывается <em>связь?</em>
             </h1>
             <p>
-              Отметьте момент сбоя. NetDoctor сравнит Wi-Fi и кабель, покажет,
-              где пропали ответы, и предложит один следующий шаг.
+              {company?.greeting ||
+                "Отметьте момент сбоя. NetDoctor сравнит Wi-Fi и кабель, покажет, где пропали ответы, и предложит один следующий шаг."}
             </p>
             <div className="buttons">
               <a className="primary" href="#get">
-                Установить приложение <ArrowDown />
+                {info && !info.artifacts.length
+                  ? "Как получить приложение"
+                  : "Установить приложение"}{" "}
+                <ArrowDown />
               </a>
               <a className="secondary" href="#check">
                 Проверить в браузере
@@ -221,6 +226,13 @@ function App() {
           <Example />
         </section>
         <div className="width">
+          {companyError && (
+            <p role="alert" className="notice">
+              Не удалось загрузить данные компании.{" "}
+              <button onClick={refresh}>Повторить</button>
+            </p>
+          )}
+          {company && <Contacts profile={company} />}
           <section id="get" className="get">
             <h2>Скачать NetDoctor</h2>
             {info ? (
@@ -269,6 +281,13 @@ function App() {
                   Только после просмотра и согласия оператор получает сводку без
                   сетевых адресов. Допуск к обучению выбирается отдельно.
                   Отозвать доступ и запросить удаление можно в приложении.
+                  {current && (
+                    <>
+                      {" "}
+                      Срок доступа к сводке в этой компании — до{" "}
+                      {current.report_days} сут.
+                    </>
+                  )}
                 </p>
               </div>
             </div>
@@ -282,5 +301,8 @@ function App() {
   );
 }
 
-document.title = "NetDoctor — проверка домашней связи";
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <CompanyProvider title="Проверка домашней связи">
+    <App />
+  </CompanyProvider>,
+);

@@ -36,15 +36,17 @@ class InstallInfo:
     artifacts: tuple[Artifact, ...]
 
 
-def local(request: Request) -> bool:
+def local_host(request: Request) -> bool:
     return bool(
-        request.client
-        and request.client.host in LOCAL
-        and request.url.hostname in LOCAL
+        request.url.hostname in LOCAL
         and not any(
             header in request.headers for header in ("x-forwarded-for", "forwarded", "x-real-ip")
         )
     )
+
+
+def local(request: Request) -> bool:
+    return bool(request.client and request.client.host in LOCAL and local_host(request))
 
 
 def routes(publication: Publication | None, point: str | None) -> APIRouter:
@@ -59,7 +61,7 @@ def routes(publication: Publication | None, point: str | None) -> APIRouter:
     def info(request: Request) -> InstallInfo:
         catalog = visible(request)
         test_point = point and urlsplit(point).hostname in LOCAL
-        address = point if not test_point or local(request) else None
+        address = point if not test_point or local_host(request) else None
         if catalog is None:
             return InstallInfo(address, None, None, None, None, ())
         return InstallInfo(

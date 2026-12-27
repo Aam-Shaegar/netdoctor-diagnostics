@@ -25,6 +25,9 @@ def main():
         if sys.argv[1] == "cabinet":
             assert http.get("/portal/").status_code == 200
             assert http.get("/install/").status_code == 200
+            unavailable = http.get("/downloads/catalog.json")
+            assert unavailable.status_code == 404
+            assert unavailable.json() == {"error": "artifact_unavailable"}
             assert http.get("/api/v1/cases").status_code == 401
             assert http.post("/api/v1/sessions", content=b"x" * 131073).status_code == 413
         else:

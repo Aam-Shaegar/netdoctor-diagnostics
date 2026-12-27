@@ -20,11 +20,16 @@ from tests.client import desktop
 from tests.partner_fixture import Receiver
 
 
-@contextmanager
 def serve(application, port):
+    return serve_at(lambda _: application, port)
+
+
+@contextmanager
+def serve_at(factory, port=0):
     with socket.socket() as listener:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         listener.bind(("127.0.0.1", port))
+        application = factory(listener.getsockname()[1])
         server = uvicorn.Server(
             uvicorn.Config(application, access_log=False, log_level="critical", proxy_headers=False)
         )

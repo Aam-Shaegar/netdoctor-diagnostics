@@ -42,7 +42,11 @@ async function capture(name) {
 async function login(role) {
   await seen("Вход в кабинет");
   const account = auth[role];
-  for (const field of ["organization", "login", "credential", "otp"]) {
+  await page.waitForFunction(
+    () => document.querySelector('input[name="organization"]')?.readOnly,
+  );
+  assert.equal(await input("organization").inputValue(), account.organization);
+  for (const field of ["login", "credential", "otp"]) {
     if (account[field]) await input(field).fill(account[field]);
   }
   await input("credential").press("Enter");
@@ -142,12 +146,93 @@ try {
   await logout();
   step = "Настройки";
   await login("admin");
+  await seen("Оформление и контакты");
+  const save = async () => {
+    await click("Проверить изменения");
+    await click("Опубликовать профиль");
+    await seen("Профиль опубликован. Проверьте страницу установки.");
+  };
+  const upload = (obj) =>
+    input("profile_file").setInputFiles({
+      name: "company.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(obj)),
+    });
+  await upload({ format: "site.v1" });
+  await page.getByText(/Нужен экспорт оформления/).waitFor();
+  await input("name").fill("Северная связь");
+  await input("initials").fill("сс");
+  await input("greeting").fill(
+    "Проверьте связь дома. Если понадобится помощь, передайте сводку нам по коду обращения.",
+  );
+  await input("hours").fill("Каждый день с 08:00 до 22:00");
+  await input("support_url").fill("https://support.example.org/help");
+  await page.getByRole("radio", { name: "Синий" }).check();
+  const testLogo = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const context = c.getContext("2d");
+    context.fillStyle = "#2358a9";
+    context.fillRect(0, 0, 64, 64);
+    context.fillStyle = "white";
+    context.fillRect(16, 16, 32, 32);
+    return c.toDataURL().split(",")[1];
+  });
+  await input("logo_file").setInputFiles({
+    name: "badge.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(testLogo, "base64"),
+  });
+  await seen("Заменить логотип");
+  const file = page.waitForEvent("download");
+  await click("Экспорт");
+  const exported = JSON.parse(readFileSync(await (await file).path(), "utf8"));
+  assert.equal(exported.logo.length, 49152);
+  assert.deepEqual(Object.keys(exported).sort(), [
+    "format",
+    "greeting",
+    "hours",
+    "initials",
+    "logo",
+    "name",
+    "palette",
+    "phone",
+    "support_url",
+  ]);
+  await click("Сбросить");
+  await upload(exported);
+  await page.getByText(/Файл загружен в черновик/).waitFor();
+  await click("Вернуть инициалы");
+  await save();
+  await page.locator(".portal-head").getByText("Северная связь").waitFor();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await capture("company");
+  await view(375, 812);
+  await capture("company-phone");
+  await view(1376, 900);
+  await input("name").fill("Другой вариант");
+  await save();
+  await page.locator(".portal-head").getByText("Другой вариант").waitFor();
+  await page.locator(".versions summary").click();
+  await click("В черновик");
+  assert.equal(await input("name").inputValue(), "Северная связь");
+  await save();
+  await page.locator(".portal-head").getByText("Северная связь").waitFor();
+  await click("Правила и тарифы");
   await input("report_days").fill("10");
   await click("Сохранить параметры");
   await click("Применить изменения");
   await seen("Настройки организации сохранены.");
   await capture("admin");
   await logout();
+  await capture("company-login");
+  await page.goto(origin + "/install/");
+  await seen("Северная связь");
+  await seen("Каждый день с 08:00 до 22:00");
+  assert.equal(await page.locator("html").getAttribute("data-palette"), "blue");
+  await capture("company-install");
+  await view(375, 812);
+  await capture("company-install-phone");
   assert.deepEqual(issues, []);
   console.log(
     "Кабинет OK · 4 роли, 2 ширины, вход, отчёт, эскалация, закрытие, инцидент и срок хранения",

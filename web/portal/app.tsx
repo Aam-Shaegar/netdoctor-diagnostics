@@ -8,13 +8,14 @@ import { Admin } from "./Admin";
 import { Network } from "./Network";
 import { Quality } from "./Quality";
 import "../shared.css";
+import { CompanyProvider, useCompany, Wordmark } from "../company";
 import "./style.css";
 
 function Brand() {
+  const { current } = useCompany();
   return (
     <div className="brand">
-      <img src="./mark.svg" alt="" width="40" height="40" />
-      NetDoctor
+      <Wordmark profile={current?.profile} />
     </div>
   );
 }
@@ -27,6 +28,7 @@ function Login({
   notice: string;
 }) {
   const task = useTask();
+  const { current, error, refresh } = useCompany();
   return (
     <main className="login">
       <section className="login-art">
@@ -34,15 +36,16 @@ function Login({
         <div>
           <div className="role-pill">
             <ShieldCheck />
-            Кабинет провайдера
+            Кабинет поддержки
           </div>
           <h1>
-            Проверка связи
-            <br />в контексте заявки
+            Что произошло
+            <br />
+            со связью?
           </h1>
           <p>
-            Посмотрите, что происходило в момент сбоя. Сравните результаты до и
-            после исправления вместе с абонентом.
+            Найдите момент сбоя в отчёте абонента. Проверьте возможные причины и
+            сравните связь до и после исправления.
           </p>
           <svg className="waveform" viewBox="0 0 520 126" aria-hidden="true">
             {[18, 54, 90].map((y) => (
@@ -56,7 +59,7 @@ function Login({
             <path
               d="M1 88 L34 88 47 82 66 86 90 84 105 60 118 92 134 82 174 86 199 84 226 12 249 108 272 72 301 88 322 82 345 86 374 63 393 86 420 83 464 86 482 83 519 83"
               fill="none"
-              stroke="#87f2c8"
+              stroke="var(--shine)"
               strokeWidth="3"
               strokeLinejoin="round"
             />
@@ -93,10 +96,19 @@ function Login({
           <h2>Вход в кабинет</h2>
           <p>Используйте данные, которые выдал администратор.</p>
           <Problem text={task.error || notice} />
+          {error && (
+            <Problem
+              text="Профиль компании временно недоступен."
+              retry={refresh}
+            />
+          )}
           <label>
             Организация
             <input
               name="organization"
+              key={current?.site.organization}
+              defaultValue={current?.site.organization}
+              readOnly={Boolean(current)}
               autoComplete="organization"
               required
               maxLength={40}
@@ -212,4 +224,8 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <CompanyProvider title="Кабинет поддержки">
+    <App />
+  </CompanyProvider>,
+);
