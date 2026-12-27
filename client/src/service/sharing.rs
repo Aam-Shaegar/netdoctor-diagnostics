@@ -16,6 +16,9 @@ pub struct Envelope {
 
 pub trait ReportSender {
     fn origin(&self) -> &str;
+    fn lifetime(&self) -> u64 {
+        CODE_LIFETIME
+    }
     fn send(&self, envelope: &Envelope) -> Result<Receipt>;
     fn locate(&self, operation: Uuid, key: &str) -> Result<Receipt>;
     fn abort(&self, operation: Uuid, key: &str) -> Result<()>;

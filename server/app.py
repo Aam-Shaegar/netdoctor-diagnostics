@@ -122,13 +122,15 @@ def create(
                 address = request.client.host if request.client else "local"
                 limit = (
                     30
-                    if request.url.path
-                    in {
-                        "/api/v1/reports",
-                        "/api/v1/sessions",
-                        "/api/v1/enrollments/begin",
-                        "/api/v1/enrollments/activate",
-                    }
+                    if (
+                        request.url.path.endswith("/reports")
+                        or request.url.path
+                        in {
+                            "/api/v1/sessions",
+                            "/api/v1/enrollments/begin",
+                            "/api/v1/enrollments/activate",
+                        }
+                    )
                     else 300
                 )
                 await run_in_threadpool(service.limit, f"request/{limit}", address, limit)
@@ -157,7 +159,7 @@ def create(
             raise Rejected(503, "database_not_ready")
         return {"ready": True, "schema": "diagnose.v1"}
 
-    app.include_router(routes(service, fingerprint))
+    app.include_router(routes(service, fingerprint, lambda: database.bound))
     app.include_router(team_routes(Team(service)))
     app.include_router(accounting_routes(AccountingService(service)))
     partner = PartnerHTTP.load(partners)

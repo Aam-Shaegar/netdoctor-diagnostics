@@ -1,6 +1,7 @@
 import asyncio
 import base64
 from datetime import timedelta
+from uuid import uuid4
 
 import httpx
 import psycopg
@@ -177,6 +178,35 @@ async def test_public_profile_and_bound_site(api):
         ).status_code == 200
         public = (await client.get(CONFIG["service"] + "/install/company.json")).json()
         assert public["profile"] == DEMO and public["site"] == CONFIG
+        assert "0.2.0" in public["allowed_clients"]
+        agent = await api.login()
+        record = await api.case(agent, "sample-2")
+        body = await api.report(agent, record)
+        signed = {
+            "X-ND-Client": "0.2.0",
+            "Idempotency-Key": body["key"],
+            "X-ND-Retention-Days": "2",
+        }
+        wrong = "companies/" + str(uuid4()) + "/"
+        right = "companies/" + public["installation"] + "/"
+        assert (await client.post(wrong + "reports", json=body, headers=signed)).status_code == 410
+        assert (
+            await api.http.post(right + "reports", json=body, headers=signed)
+        ).status_code == 410
+        invalid = {**signed, "X-ND-Retention-Days": "15"}
+        assert (await client.post(right + "reports", json=body, headers=invalid)).status_code == 422
+        sent = (await client.post(right + "reports", json=body, headers=signed)).json()
+        assert sent["expires_ms"] == int((api.now + timedelta(days=2)).timestamp() * 1000)
+        assert (await client.post(right + "reports", json=body, headers=signed)).json() == sent
+        changed = {**signed, "X-ND-Retention-Days": "14"}
+        assert (await client.post(right + "reports", json=body, headers=changed)).status_code == 409
+        operation = "report-operations/" + body["key"] + "/receipt"
+        proof = {"Authorization": "Bearer " + body["revoke_key"]}
+        assert (await client.post(wrong + operation, headers=proof)).status_code == 410
+        assert (await client.post(right + operation, headers=proof)).json() == sent
+        assert (
+            await client.delete(right + "reports/" + sent["id"], headers=proof)
+        ).status_code == 204
         assert public["report_days"] == 14 and public["revision"] == 1
         assert set(public) == {
             "format",
@@ -202,3 +232,19 @@ def test_company_migration_preserves_accounts(database, tmp_path):
         assert not migrate(old)
         assert api.query("SELECT org,id,login,credential FROM staff ORDER BY org,id") == before
         assert not api.query("SELECT * FROM company_profiles")
+
+
+def test_client_migration_changes_only_the_default(database):
+    with isolated(database, through="010_team.sql") as old:
+        with psycopg.connect(old) as conn:
+            conn.execute(
+                "INSERT INTO organizations (id,slug,allowed_clients) VALUES (%s,'before',ARRAY['0.1.0'])",
+                (uuid4(),),
+            )
+        assert migrate(old) == ["011_client.sql"]
+        with psycopg.connect(old) as conn:
+            conn.execute("INSERT INTO organizations(id,slug) VALUES (%s,'after')", (uuid4(),))
+            assert conn.execute(
+                "SELECT slug,allowed_clients FROM organizations ORDER BY slug"
+            ).fetchall() == [("after", ["0.1.0", "0.2.0"]), ("before", ["0.1.0"])]
+        assert not migrate(old)

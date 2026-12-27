@@ -1,10 +1,12 @@
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import traceback
 from pathlib import Path
 
 from release.package import initialize
@@ -20,6 +22,25 @@ def publish(heading, results):
     content = json.dumps(results, indent=2, ensure_ascii=True)
     print(content, flush=True)
     if os.getenv("GITHUB_ACTIONS") == "true":
+        keys = (
+            "pairs",
+            "max_abs_error",
+            "inference_us_p95",
+            "e8_webview",
+            "update_rollback",
+            "duration_target",
+            "first_response_seconds",
+            "cpu_seconds",
+            "cpu_percent_of_one_core",
+            "job_total_processes",
+            "job_active_after_exit",
+            "meets_local_budgets",
+            "http_bytes_both_directions",
+            "p95_under_60_seconds",
+        )
+        measured = [f"{k}={results[k]}" for k in keys if isinstance(results.get(k), (float, int))]
+        if measured:
+            print("::notice title=NetDoctor::" + " ".join(measured), flush=True)
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as file:
             file.write(f"## {heading}\n\n```json\n{content}\n```\n\n")
 
@@ -156,4 +177,16 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as failure:
+        if os.getenv("GITHUB_ACTIONS") == "true":
+            frames = []
+            for frame in traceback.extract_tb(failure.__traceback__):
+                source = Path(frame.filename)
+                if source.parent.name == "tests" and re.fullmatch(r"[a-z0-9_]+\.py", source.name):
+                    frames.append(f"{source.name}({frame.lineno})")
+            kind = type(failure).__name__
+            if frames and re.fullmatch("[a-zA-Z0-9_]+", kind):
+                print("::error title=NetDoctor::" + kind + " " + " ".join(frames[-6:]), flush=True)
+        raise

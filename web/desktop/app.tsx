@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Activity,
+  Building2,
   History as HistoryIcon,
   LockKeyhole,
   ShieldCheck,
@@ -15,6 +16,7 @@ import {
   type Command,
   elapsed,
 } from "./types";
+import { Companies } from "./Companies";
 import { Start } from "./Start";
 import { refreshWhileVisible } from "./refresh";
 import { Live } from "./Live";
@@ -24,8 +26,9 @@ import { Result } from "./Result";
 import "../shared.css";
 import "./style.css";
 
-type Page = "home" | "history" | "privacy" | "result";
+type Page = "home" | "history" | "privacy" | "result" | "companies";
 function App() {
+  const [generation, setGeneration] = useState(0);
   const [page, setPage] = useState<Page>("home");
   const [status, setStatus] = useState<State>();
   const [history, setHistory] = useState<HistoryItem[]>([]);
@@ -33,6 +36,7 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const working = useRef(false);
+  const directory = useRef(0);
   const focus = useRef<HTMLElement>(null);
   const active = status?.active;
   const change = useCallback((p: Page) => {
@@ -42,8 +46,9 @@ function App() {
     focus.current?.focus({ preventScroll: true });
   }, []);
   const refresh = useCallback(async () => {
+    const before = directory.current;
     const items = await execute<HistoryItem[]>({ op: "history" });
-    setHistory(items);
+    if (directory.current === before) setHistory(items);
   }, []);
   const run = useCallback(
     async (command: Command) => {
@@ -60,6 +65,22 @@ function App() {
         } else {
           const data = await execute<State>(command);
           setStatus(data);
+          if (
+            command.op === "connect_company" ||
+            command.op === "select_company" ||
+            command.op === "forget_company"
+          ) {
+            directory.current += 1;
+            setGeneration(directory.current);
+            setReport(undefined);
+            setHistory([]);
+            if (
+              command.op === "connect_company" ||
+              (command.op === "select_company" && command.id)
+            )
+              change("home");
+            await refresh();
+          }
           if (command.op === "begin") change("home");
           if (command.op === "delete" || command.op === "stop") await refresh();
           if (command.op === "delete") setReport(undefined);
@@ -86,8 +107,9 @@ function App() {
     async function sync() {
       if (working.current) return;
       try {
+        const before = directory.current;
         const data = await execute<State>({ op: "state" });
-        if (!current || working.current) return;
+        if (!current || working.current || directory.current !== before) return;
         setStatus(data);
         if (!data.active) {
           if (active && data.last) await run({ op: "open", id: data.last });
@@ -109,11 +131,12 @@ function App() {
       label: active ? "Текущая проверка" : "Проверка",
       Icon: Activity,
     },
+    { id: "companies", label: "Компания", Icon: Building2 },
     { id: "history", label: "История", Icon: HistoryIcon },
     { id: "privacy", label: "Приватность", Icon: ShieldCheck },
   ] as const;
   return (
-    <div className="shell">
+    <div className="shell" data-palette={status?.company?.palette}>
       <aside className="sidebar">
         <div className="brand">
           <img src="./mark.svg" alt="" width="40" height="40" />
@@ -154,7 +177,18 @@ function App() {
       <main ref={focus} tabIndex={-1}>
         <div className="content">
           <header className="top">
-            <span>Диагностика сети</span>
+            {status?.fixed ? (
+              <span>Диагностика сети</span>
+            ) : (
+              <button
+                className="company-jump"
+                onClick={() => change("companies")}
+                title={status?.company?.service}
+              >
+                <Building2 />
+                <span>{status?.company?.name || "Подключить компанию"}</span>
+              </button>
+            )}
             <button onClick={() => change("privacy")} className="status">
               <ShieldCheck />
               Приватность и доступ
@@ -166,6 +200,11 @@ function App() {
               <button aria-label="Скрыть ошибку" onClick={() => setError("")}>
                 <X />
               </button>
+            </div>
+          )}
+          {status?.directory_error && page !== "companies" && (
+            <div className="notice" role="alert">
+              Список компаний недоступен. Передача отчётов приостановлена.
             </div>
           )}
           {status?.problem && (
@@ -186,6 +225,14 @@ function App() {
                 "Открываем локальную историю…"
               )}
             </div>
+          ) : page === "companies" ? (
+            <Companies
+              key={generation}
+              state={status}
+              busy={busy}
+              run={run}
+              home={() => change("home")}
+            />
           ) : page === "history" ? (
             <History
               rows={history}

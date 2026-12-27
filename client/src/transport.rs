@@ -8,6 +8,19 @@ use uuid::Uuid;
 pub enum Request {
     State,
     History,
+    Companies,
+    InspectCompany {
+        address: String,
+    },
+    ConnectCompany {
+        proposal: Uuid,
+    },
+    SelectCompany {
+        id: Option<String>,
+    },
+    ForgetCompany {
+        id: String,
+    },
     Begin {
         settings: BeginSession,
     },

@@ -2290,7 +2290,7 @@ dependencies = [
 
 [[package]]
 name = "netdoctor"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chacha20poly1305",
  "ed25519-dalek",
@@ -2313,7 +2313,7 @@ dependencies = [
 
 [[package]]
 name = "netdoctor-desktop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "netdoctor",
  "serde_json",

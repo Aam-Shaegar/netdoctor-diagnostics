@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Copy,
   ArrowDown,
   ArrowRight,
   Cable,
@@ -30,6 +31,49 @@ const platforms: Record<string, string> = {
   "macos-x86_64": "macOS · Intel",
   "windows-x86_64": "Windows · x64",
 };
+
+function SetupAddress({ address }: { address: string }) {
+  const [copy, setCopy] = useState<"ok" | "error">();
+  const matches = location.origin === address;
+  async function copyAddress() {
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopy("ok");
+    } catch {
+      setCopy("error");
+    }
+  }
+  return (
+    <div className="setup-address">
+      <h3>После установки</h3>
+      {matches ? (
+        <>
+          <p>
+            Откройте «Компания» в NetDoctor, вставьте адрес, проверьте название
+            и контрольные узлы. Подключение сохраняется на компьютере.
+          </p>
+          <div>
+            <code>{address}</code>
+            <button className="secondary" onClick={copyAddress}>
+              <Copy />
+              Скопировать адрес
+            </button>
+          </div>
+          {copy && (
+            <small role="status">
+              {copy === "ok" ? "Адрес скопирован" : "Скопируйте адрес вручную"}
+            </small>
+          )}
+        </>
+      ) : (
+        <p role="alert">
+          Адрес этой страницы отличается от адреса в профиле. Уточните сайт у
+          поддержки перед подключением.
+        </p>
+      )}
+    </div>
+  );
+}
 
 function Example() {
   return (
@@ -248,6 +292,7 @@ function App() {
               <p role="status">Получаем список сборок…</p>
             )}
           </section>
+          {current?.profile && <SetupAddress address={current.site.service} />}
           <div className="tools">
             <CheckPoint point={info?.point ?? null} />
             <OneSession />

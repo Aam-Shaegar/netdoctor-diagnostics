@@ -26,7 +26,7 @@ def catalog(root, target, source, key):
         signing_key(key),
         "NetDoctor · локальный стенд",
         "test",
-        "0.1.0",
+        "0.2.0",
     )
     entry = verified.artifacts[0]
     assert entry.target == target and entry.size == source.stat().st_size
@@ -97,7 +97,7 @@ def windows(root, app, tools, key):
         work = root / str(revision)
         candidate = work / "candidate"
         work.mkdir()
-        package(app, candidate, key, revision, target, "test", 100, "0.1.0")
+        package(app, candidate, key, revision, target, "test", 100, "0.2.0")
         destination = work / "NetDoctor.exe"
         run(
             compiler,

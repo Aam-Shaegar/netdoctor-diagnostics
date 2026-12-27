@@ -1,3 +1,4 @@
+pub mod company;
 mod network;
 mod power;
 pub mod profile;

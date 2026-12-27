@@ -90,7 +90,36 @@ try {
   await page.clock.install();
   await page.goto("https://netdoctor.invalid/");
   await heading("Проверка связи");
-  await screenshot("start");
+  if (process.env.ND_COMPANY_TEST) {
+    await page.setViewportSize({ width: 1280, height: 1180 });
+    await click("Подключить компанию");
+    await heading("Подключение компании");
+    const address = page.getByLabel("Сайт компании");
+    await address.fill("http://support.example.org");
+    await click("Проверить адрес");
+    await page.getByText(/Введите адрес кабинета/).waitFor();
+    await address.fill(process.env.ND_COMPANY_TEST);
+    await click("Проверить адрес");
+    await page.getByText("Северная связь", { exact: true }).waitFor();
+    await page.getByText(/До 2 сут. после отправки/).waitFor();
+    assert.ok(await button("Подключить компанию").last().isDisabled());
+    await page.getByLabel(/Я сверил название/).check();
+    await page.clock.fastForward(250);
+    await screenshot("connection");
+    await button("Подключить компанию").last().click();
+    await heading("Проверка связи");
+    await click("Компания");
+    await heading("Подключено");
+    await click("Перейти в локальный режим");
+    await heading("Сохранённые компании");
+    await screenshot("saved");
+    await click("Выбрать");
+    await heading("Проверка связи");
+    await button("Северная связь").waitFor();
+    await page.setViewportSize({ width: 1190, height: 814 });
+    assert.equal(commands.includes("share"), false);
+  }
+  await screenshot(process.env.ND_COMPANY_TEST ? "connected" : "start");
   await click("Раньше");
   await click("Настроить наблюдение");
   assert.equal(await page.getByRole("switch").isChecked(), true);
@@ -241,7 +270,11 @@ try {
   assert.equal(await study.isChecked(), false);
   assert.ok(await button("Передать отчёт").isDisabled());
   assert.equal(commands.includes("share"), false);
-  await screenshot("preview");
+  if (process.env.ND_COMPANY_TEST) {
+    await page.getByText(/Срок кода — до 120 сек./).waitFor();
+    await page.getByText(/по коду обращения на срок до 2 сут./).waitFor();
+  }
+  await screenshot(process.env.ND_COMPANY_TEST ? "preview-company" : "preview");
   if (process.env.ND_TEST_LINK) {
     await code.fill(process.env.ND_TEST_LINK);
     assert.ok(await button("Передать отчёт").isDisabled());

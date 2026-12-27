@@ -80,7 +80,34 @@ export interface Active {
   paused: boolean;
   load: boolean;
 }
+export interface Company {
+  installation: string;
+  site: import("../company").Site;
+  profile: Omit<import("../company").Profile, "greeting" | "support_url">;
+  revision: number;
+  report_days: number;
+  grant_seconds: number;
+  allowed_clients: string[];
+}
+export type Directory = {
+  selected: string | null;
+  entries: Record<string, Company>;
+};
+export type Proposal = {
+  proposal: string;
+  company: Company;
+  compatible: boolean;
+};
 export interface State {
+  company: {
+    name: string;
+    initials: string;
+    palette: string;
+    service: string;
+  } | null;
+  fixed: boolean;
+  version: string;
+  directory_error: boolean;
   lab: boolean;
   active: Active | null;
   last: string | null;
@@ -153,8 +180,16 @@ export interface Preview {
   preview: string;
   summary: Report["summary"];
   recipient: string;
+  company: string | null;
+  report_days: number;
+  grant_seconds: number;
 }
 export type Command =
+  | { op: "companies" }
+  | { op: "inspect_company"; address: string }
+  | { op: "connect_company"; proposal: string }
+  | { op: "select_company"; id: string | null }
+  | { op: "forget_company"; id: string }
   | { op: "transfers" }
   | { op: "preview" | "locate"; id: string }
   | {

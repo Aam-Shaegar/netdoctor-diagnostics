@@ -134,7 +134,11 @@ function Logo({ value }: { value: string }) {
   );
 }
 
-export function Wordmark({ profile }: { profile?: Profile | null }) {
+export function Wordmark({
+  profile,
+}: {
+  profile?: Pick<Profile, "logo" | "name" | "initials"> | null;
+}) {
   return (
     <span className="wordmark">
       {profile?.logo ? (

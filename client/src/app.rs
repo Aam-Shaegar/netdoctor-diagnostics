@@ -1,3 +1,5 @@
+mod company;
+use crate::adapters::company::Companies;
 use crate::adapters::registry::{Control, Registry};
 use crate::adapters::seal::LocalKey;
 use crate::adapters::support::Support;
@@ -14,6 +16,10 @@ use std::path::Path;
 use uuid::Uuid;
 
 pub struct Desktop {
+    home: std::path::PathBuf,
+    companies: Companies,
+    directory_error: bool,
+    offer: Option<company::Offer>,
     support: Support,
     key: LocalKey,
     preview: Option<(Uuid, u64, Summary)>,
@@ -43,14 +49,40 @@ impl Desktop {
         std::fs::create_dir_all(path).map_err(|_| Fault::Storage)?;
         let clock = DeviceClock::default();
         let interface = SystemInterface::default();
-        let (probes, support) = Probes::configured(&interface)?;
-        let mut db = LocalDb::open(&path.join("history.sqlite"))?;
+        let load = || {
+            let companies = if Probes::fixed() {
+                Companies::default()
+            } else {
+                Companies::read(path)?
+            };
+            let (probes, support) = Probes::connect(&interface, companies.current())?;
+            let db = LocalDb::open(&Companies::history(path, companies.active())?)?;
+            Ok::<_, Fault>((companies, probes, support, db, false))
+        };
+        let (companies, probes, support, mut db, directory_error) = match load() {
+            Ok(loaded) => loaded,
+            Err(error) if Probes::fixed() => return Err(error),
+            Err(_) => {
+                let (probes, support) = Probes::connect(&interface, None)?;
+                (
+                    Companies::default(),
+                    probes,
+                    support,
+                    LocalDb::open(&Companies::history(path, None)?)?,
+                    true,
+                )
+            }
+        };
         let recovered = db.recover(clock.utc_ms())?;
         Ok(Self {
+            home: path.to_path_buf(),
+            companies,
+            directory_error,
+            offer: None,
             support,
             key,
             preview: None,
-            retry_ms: Some(0),
+            retry_ms: (!directory_error).then_some(0),
             registry: path.join("models"),
             clock,
             probes,
@@ -156,12 +188,18 @@ impl Desktop {
         if now >= self.maintenance_ms {
             self.maintenance_ms = now + 60 * SECOND;
             let utc = self.clock.utc_ms();
-            if let Err(error) = self.db.purge(utc).and_then(|_| self.db.expire(utc)) {
+            if let Err(error) = self
+                .db
+                .purge(utc)
+                .and_then(|_| self.db.expire(utc))
+                .and_then(|_| self.sweep(utc))
+            {
                 self.problem = Some(error.to_string());
             }
         }
         let utc = self.clock.utc_ms();
         if self.active.is_none()
+            && !self.directory_error
             && self.retry_ms.is_some_and(|t| utc >= t)
             && let Err(error) = self.delivery().resume().and_then(|_| self.schedule())
         {
@@ -186,7 +224,8 @@ impl Desktop {
                 "load": r.load,
             })
         });
-        json!({"lab":self.probes.local_only(), "active": active, "last": self.last, "problem": self.problem})
+        json!({"lab":self.probes.local_only(),"active":active,"last":self.last,"problem":self.problem,
+            "company":self.companies.current().map(|c|c.identity()),"directory_error": self.directory_error,"fixed":Probes::fixed(),"version":env!("CARGO_PKG_VERSION")})
     }
 
     fn present(&mut self, id: Uuid) -> Result<(Session, Explanation)> {
@@ -233,8 +272,24 @@ impl Desktop {
     }
 
     pub fn execute(&mut self, input: Request) -> Result<Value> {
+        if self.directory_error
+            && matches!(
+                input,
+                Request::Preview { .. }
+                    | Request::Share { .. }
+                    | Request::Locate { .. }
+                    | Request::Withdraw { .. }
+            )
+        {
+            return Err(Fault::CompanyDirectory);
+        }
         match input {
             Request::State => return Ok(self.state()),
+            Request::Companies => return Ok(json!(self.companies)),
+            Request::InspectCompany { address } => return self.inspect_company(&address),
+            Request::ConnectCompany { proposal } => self.connect_company(proposal)?,
+            Request::SelectCompany { id } => self.select_company(id)?,
+            Request::ForgetCompany { id } => self.forget_company(&id)?,
             Request::History => {
                 let items = self.db.list(self.clock.utc_ms())?.into_iter()
                     .filter(|s| s.finished)
@@ -277,11 +332,16 @@ impl Desktop {
                 if session.synthetic {
                     return Err(Fault::Consent);
                 }
+                if self.companies.current().is_some_and(|c| !c.compatible()) {
+                    return Err(Fault::CompanyVersion);
+                }
                 if session.controls != self.probes.controls() {
                     return Err(Fault::Recipient);
                 }
                 let preview = Uuid::new_v4();
-                let result = json!({"preview":preview,"summary":explanation.summary,"recipient":self.support.origin()});
+                let result = json!({"preview":preview,"summary":explanation.summary,"recipient":self.support.display(),
+                    "company":self.companies.current().map(|c|&c.profile.name),"report_days":self.companies.current().map_or(14,|c|c.report_days),
+                    "grant_seconds":self.support.lifetime()/SECOND});
                 self.preview = Some((preview, self.clock.mono_ms(), explanation.summary));
                 return Ok(result);
             }

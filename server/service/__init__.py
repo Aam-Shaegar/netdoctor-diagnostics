@@ -183,6 +183,7 @@ class Service:
                 now = self.now()
                 if min(grant.expires, incoming.permission_expires) <= now:
                     raise Rejected(410, "grant_expired")
+                _, current_days = tx.policy(grant.org)
                 report = StoredReport(
                     grant,
                     incoming.operation,
@@ -190,7 +191,12 @@ class Service:
                     incoming.session,
                     self.vault.digest("revoke", incoming.revoke_key),
                     now,
-                    now + timedelta(days=grant.retention_days),
+                    now
+                    + timedelta(
+                        days=min(
+                            grant.retention_days, current_days, incoming.max_retention_days or 14
+                        )
+                    ),
                     self.vault.seal(incoming.summary),
                     incoming.training,
                 )

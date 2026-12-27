@@ -203,9 +203,11 @@ fn nd10_erasure_honors_the_lease_and_removes_only_managed_profile_files() {
         .unwrap();
     drop(client);
     fs::create_dir_all(path.join("models/v1")).unwrap();
+    fs::create_dir_all(path.join("companies")).unwrap();
     for name in [
         "queue.key",
         "models/v1/mock",
+        "companies/index.json",
         "unrelated",
         "history.sqlite-wal",
         "history.sqlite-shm",
@@ -217,6 +219,7 @@ fn nd10_erasure_honors_the_lease_and_removes_only_managed_profile_files() {
     for name in [
         "queue.key",
         "models",
+        "companies",
         "history.sqlite",
         "history.sqlite-wal",
         "history.sqlite-shm",

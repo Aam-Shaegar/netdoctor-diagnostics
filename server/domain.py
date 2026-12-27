@@ -120,6 +120,7 @@ class Unsealed:
     session: UUID
     revoke_key: str
     client: str
+    max_retention_days: int | None = None
 
 
 @dataclass(frozen=True)

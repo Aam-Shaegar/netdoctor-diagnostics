@@ -26,7 +26,16 @@ Token = Annotated[str, Depends(bearer)]
 IdempotencyKey = Annotated[UUID4, Header(alias="Idempotency-Key")]
 
 
-def routes(service: Service, fingerprint: Callable[[dict[str, Any]], bytes]) -> APIRouter:
+ClientVersion = Annotated[
+    str, Header(alias="X-ND-Client", pattern=r"^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$")
+]
+
+
+def routes(
+    service: Service,
+    fingerprint: Callable[[dict[str, Any]], bytes],
+    bound: Callable[[], UUID | None],
+) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
 
     @router.post("/sessions", status_code=201, response_model=SessionInfo)
@@ -59,14 +68,28 @@ def routes(service: Service, fingerprint: Callable[[dict[str, Any]], bytes]) -> 
         service.cancel(token, grant_id)
         return Response(status_code=204)
 
+    def match_installation(installation: UUID4) -> None:
+        if bound() != installation:
+            raise Rejected(410, "site_changed")
+
+    assigned = APIRouter(
+        prefix="/companies/{installation}", dependencies=[Depends(match_installation)]
+    )
+
     @router.post("/reports")
-    def share(
+    def share(value: Envelope, key: IdempotencyKey, client: ClientVersion) -> Receipt:
+        return accept(value, key, client, None)
+
+    @assigned.post("/reports")
+    def assigned_report(
         value: Envelope,
         key: IdempotencyKey,
-        client: Annotated[
-            str, Header(alias="X-ND-Client", pattern=r"^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$")
-        ],
+        client: ClientVersion,
+        days: Annotated[int, Header(alias="X-ND-Retention-Days", ge=1, le=14)],
     ) -> Receipt:
+        return accept(value, key, client, days)
+
+    def accept(value: Envelope, key: IdempotencyKey, client: str, days: int | None) -> Receipt:
         if value.key != key:
             raise Rejected(409, "idempotency_conflict")
         return service.share(
@@ -75,6 +98,11 @@ def routes(service: Service, fingerprint: Callable[[dict[str, Any]], bytes]) -> 
                 fingerprint(
                     {
                         "client": client,
+                        **(
+                            {"retention": days, "installation": str(bound())}
+                            if days is not None
+                            else {}
+                        ),
                         **value.model_dump(mode="json", by_alias=True, exclude_unset=True),
                     }
                 ),
@@ -86,26 +114,32 @@ def routes(service: Service, fingerprint: Callable[[dict[str, Any]], bytes]) -> 
                 value.summary.session,
                 value.revoke_key,
                 client,
+                days,
             )
         )
 
-    @router.post("/reports/{receipt_id}/revoke", status_code=204)
+    receipts = APIRouter()
+
+    @receipts.post("/reports/{receipt_id}/revoke", status_code=204)
     def revoke(receipt_id: UUID, token: Token) -> Response:
         service.revoke(receipt_id, token, erase=False)
         return Response(status_code=204)
 
-    @router.delete("/reports/{receipt_id}", status_code=204)
+    @receipts.delete("/reports/{receipt_id}", status_code=204)
     def erase(receipt_id: UUID, token: Token) -> Response:
         service.revoke(receipt_id, token, erase=True)
         return Response(status_code=204)
 
-    @router.post("/report-operations/{operation}/receipt")
+    @receipts.post("/report-operations/{operation}/receipt")
     def locate(operation: UUID4, token: Token) -> Receipt:
         return service.locate(operation, token)
 
-    @router.delete("/report-operations/{operation}", status_code=204)
+    @receipts.delete("/report-operations/{operation}", status_code=204)
     def abort(operation: UUID4, token: Token) -> Response:
         service.abort(operation, token)
         return Response(status_code=204)
 
+    router.include_router(receipts)
+    assigned.include_router(receipts)
+    router.include_router(assigned)
     return router

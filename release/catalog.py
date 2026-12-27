@@ -85,7 +85,7 @@ def main() -> None:
     parser.add_argument("--verify", type=Path)
     parser.add_argument("--channel", choices=["test", "stable"], default="test")
     parser.add_argument("--publisher")
-    parser.add_argument("--version", default="0.1.0")
+    parser.add_argument("--version", default="0.2.0")
     parser.add_argument("--file", action="append", nargs=2, metavar=("TARGET", "PATH"))
     args = parser.parse_args()
     if args.verify:

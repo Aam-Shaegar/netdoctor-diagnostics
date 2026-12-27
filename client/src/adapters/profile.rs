@@ -3,7 +3,8 @@ use crate::domain::{Fault, Result};
 use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 
-const DATA: [&str; 5] = [
+const DATA: [&str; 6] = [
+    "companies",
     "history.sqlite",
     "history.sqlite-wal",
     "history.sqlite-shm",
@@ -58,7 +59,7 @@ impl Profile {
         for name in DATA {
             let path = self.root.join(name);
             if path.try_exists().map_err(|_| Fault::Storage)? {
-                if name == "models" {
+                if matches!(name, "models" | "companies") {
                     std::fs::remove_dir_all(path)
                 } else {
                     std::fs::remove_file(path)

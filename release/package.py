@@ -137,7 +137,7 @@ def main() -> None:
     parser.add_argument("--target", choices=sorted(SUPPORTED))
     parser.add_argument("--channel", choices=["test", "stable"], default="test")
     parser.add_argument("--percent", type=int, default=100)
-    parser.add_argument("--version", default="0.1.0")
+    parser.add_argument("--version", default="0.2.0")
     args = parser.parse_args()
     if args.init:
         initialize(args.key)

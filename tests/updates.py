@@ -29,7 +29,7 @@ def run(source: Path, tool: Path, key: Path) -> None:
 
         for revision in range(1, 4):
             candidate = base / str(revision)
-            package(source, candidate, key, revision, target, "test", 100, "0.1.0")
+            package(source, candidate, key, revision, target, "test", 100, "0.2.0")
             execute("verify", candidate)
         execute("install", base / "1", ok=False)
         execute("test", base / "1")

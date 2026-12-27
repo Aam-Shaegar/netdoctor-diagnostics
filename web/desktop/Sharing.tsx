@@ -178,9 +178,11 @@ export function Share({ report }: { report: Report }) {
                 ? "Получатель на этом устройстве"
                 : "Получатель"}
             </b>
+            {preview.company && <p>{preview.company}</p>}
             <small>{preview.recipient}</small>
             <small>
-              Проверьте адрес у оператора. Код выдают на срок до 10 минут.
+              Проверьте адрес у оператора. Срок кода — до{" "}
+              {preview.grant_seconds} сек. с момента выдачи.
             </small>
           </div>
           <label className="check">
@@ -190,8 +192,8 @@ export function Share({ report }: { report: Report }) {
               onChange={(e) => setSupport(e.target.checked)}
             />
             <span>
-              Передать эту сводку в поддержку по коду обращения на срок до 14
-              дней.
+              Передать эту сводку в поддержку по коду обращения на срок до{" "}
+              {preview.report_days} сут.
             </span>
           </label>
           <label className="check">
@@ -215,8 +217,8 @@ export function Share({ report }: { report: Report }) {
               {busy ? "Отправляем…" : "Передать отчёт"}
             </button>
             <small>
-              Без связи повторяем до 10 минут, пока приложение открыто. Код
-              может истечь раньше.
+              Без связи повторяем до {preview.grant_seconds} сек., пока
+              приложение открыто. Код может истечь раньше.
             </small>
           </div>
         </form>
@@ -264,9 +266,9 @@ export function Transfers() {
         <ShieldCheck /> Отправки и доступ
       </h2>
       <p>
-        До пяти отправок в очереди. Без связи повторяем до 10 минут. Удаление
-        сеанса останавливает повтор. Полученную сервером копию удаляйте отдельно
-        здесь.
+        До пяти отправок в очереди. Без связи повторяем в пределах срока
+        разрешения, максимум 10 минут. Удаление сеанса останавливает повтор.
+        Полученную сервером копию удаляйте отдельно здесь.
       </p>
       {error && (
         <div className="notice" role="alert">

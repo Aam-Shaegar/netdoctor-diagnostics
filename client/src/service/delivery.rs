@@ -59,7 +59,10 @@ impl Delivery<'_> {
         }
         self.store.expire(self.now)?;
         let key = Uuid::new_v4();
-        let deadline = self.now.checked_add(CODE_LIFETIME).ok_or(Fault::Invalid)?;
+        let deadline = self
+            .now
+            .checked_add(self.sender.lifetime().min(CODE_LIFETIME))
+            .ok_or(Fault::Invalid)?;
         let envelope = Envelope {
             key,
             code,
@@ -135,6 +138,11 @@ impl Delivery<'_> {
             Err(Fault::Grant | Fault::Consent | Fault::Invalid) => {
                 item.stop(DeliveryState::Rejected);
                 item.details.expires_ms = self.now + LOCAL_TTL;
+            }
+            Err(Fault::Recipient) => {
+                item.stop(DeliveryState::Unconfirmed);
+                self.store.update(&item, &previous)?;
+                return Err(Fault::Recipient);
             }
             Err(Fault::Unavailable) | Ok(_) => {
                 let wait = 5 * SECOND * (1u64 << previous.attempts.min(4));

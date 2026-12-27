@@ -12,7 +12,13 @@ def main():
         cluster(Path(directory)) as env,
     ):
         env["ND_TEST_GROUPS"] = env["PGHOST"]
-        for arguments in (["pytest", "-q"], ["tests.live"], ["tests.portal"], ["tests.install"]):
+        for arguments in (
+            ["pytest", "-q"],
+            ["tests.live"],
+            ["tests.portal"],
+            ["tests.install"],
+            ["tests.connection"],
+        ):
             subprocess.run([sys.executable, "-m", *arguments], check=True, env=env)
 
 

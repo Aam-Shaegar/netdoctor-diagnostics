@@ -7,7 +7,7 @@ InstallDir "$LOCALAPPDATA\Programs\NetDoctor"
 OutFile "${OUTPUT}"
 Icon "${ICON}"
 UninstallIcon "${ICON}"
-BrandingText "NetDoctor 0.1.0"
+BrandingText "NetDoctor 0.2.0"
 ShowInstDetails show
 ShowUninstDetails show
 !include "MUI2.nsh"
@@ -67,7 +67,7 @@ Section "NetDoctor"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     CreateShortcut "$SMPROGRAMS\NetDoctor.lnk" "$INSTDIR\nd-update.exe" 'run "$INSTDIR\versions"' "$INSTDIR\NetDoctor.ico"
     WriteRegStr HKCU "${RECORD}" "DisplayName" "NetDoctor"
-    WriteRegStr HKCU "${RECORD}" "DisplayVersion" "0.1.0"
+    WriteRegStr HKCU "${RECORD}" "DisplayVersion" "0.2.0"
     WriteRegStr HKCU "${RECORD}" "DisplayIcon" "$INSTDIR\NetDoctor.ico"
     WriteRegStr HKCU "${RECORD}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${RECORD}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

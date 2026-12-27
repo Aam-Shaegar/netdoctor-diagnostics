@@ -1,4 +1,4 @@
-use super::{SystemInterface, support::Support};
+use super::{SystemInterface, company::Company, support::Support};
 use crate::domain::*;
 use crate::service::{BLOCK_BYTES, LOAD_BYTES, MeasurementSource, RecordObservation};
 use reqwest::{Url, blocking::Client, redirect::Policy};
@@ -104,7 +104,7 @@ fn destinations(alpha: &str, beta: &str, server: &str) -> Result<([Url; 2], Supp
     {
         return Err(Fault::Invalid);
     }
-    Ok(([a, b], Support(service)))
+    Ok(([a, b], Support::new(service)))
 }
 
 fn guarded_load(
@@ -127,12 +127,34 @@ fn guarded_load(
 }
 
 impl Probes {
+    pub fn fixed() -> bool {
+        option_env!("ND_ALPHA").is_some()
+            || option_env!("ND_BETA").is_some()
+            || option_env!("ND_SERVER").is_some()
+    }
+
     pub fn configured(network: &SystemInterface) -> Result<(Self, Support)> {
-        let (mut points, support) = destinations(
-            option_env!("ND_ALPHA").unwrap_or("http://localhost:8711"),
-            option_env!("ND_BETA").unwrap_or("http://127.0.0.1:8712"),
-            option_env!("ND_SERVER").unwrap_or("http://127.0.0.1:8710"),
-        )?;
+        Self::connect(network, None)
+    }
+
+    pub fn connect(
+        network: &SystemInterface,
+        company: Option<&Company>,
+    ) -> Result<(Self, Support)> {
+        let (mut points, support) = if let Some(selected) = company {
+            if Self::fixed() {
+                return Err(Fault::CompanyFixed);
+            }
+            let site = &selected.site;
+            let (points, support) = destinations(&site.alpha, &site.beta, &site.service)?;
+            (points, support.assigned(selected.clone()))
+        } else {
+            destinations(
+                option_env!("ND_ALPHA").unwrap_or("http://localhost:8711"),
+                option_env!("ND_BETA").unwrap_or("http://127.0.0.1:8712"),
+                option_env!("ND_SERVER").unwrap_or("http://127.0.0.1:8710"),
+            )?
+        };
         for point in &mut points {
             point.set_path("v1/ping");
         }
