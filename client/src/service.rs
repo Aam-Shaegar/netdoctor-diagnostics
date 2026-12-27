@@ -13,6 +13,7 @@ pub use sharing::*;
 pub trait Clock {
     fn mono_ms(&self) -> u64;
     fn utc_ms(&self) -> u64;
+    fn suspended_ms(&self) -> Option<u64>;
 }
 
 pub trait InterfaceSource {

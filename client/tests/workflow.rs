@@ -11,6 +11,22 @@ impl Clock for Time {
     fn utc_ms(&self) -> u64 {
         HOUR + self.0
     }
+    fn suspended_ms(&self) -> Option<u64> {
+        Some(0)
+    }
+}
+
+struct AfterSleep(u64, u64);
+impl Clock for AfterSleep {
+    fn mono_ms(&self) -> u64 {
+        self.0
+    }
+    fn utc_ms(&self) -> u64 {
+        HOUR + self.0
+    }
+    fn suspended_ms(&self) -> Option<u64> {
+        Some(self.1)
+    }
 }
 
 struct Link(Medium);
@@ -132,6 +148,81 @@ fn explain(session: &Session) -> Explanation {
     }
     .run(session)
     .unwrap()
+}
+
+#[test]
+fn short_sleep_on_the_same_route_does_not_spend_prior_permission() {
+    let mut r = start();
+    r.observe(&Time(0), &mut Link(Medium::Wifi), &mut Source)
+        .unwrap();
+    r.authorize_load().unwrap();
+    r.observe(&AfterSleep(2000, 350), &mut Link(Medium::Wifi), &mut Source)
+        .unwrap();
+    assert_eq!(r.session.intervals.len(), 2);
+    assert_eq!(r.session.intervals[1].change, Change::Wake);
+    assert_eq!(r.session.intervals[0].end_ms, Some(0));
+    assert_eq!(r.session.intervals[1].samples[0].load_bytes, 0);
+    r.authorize_load().unwrap();
+    r.observe(&AfterSleep(4000, 351), &mut Link(Medium::Wifi), &mut Source)
+        .unwrap();
+    assert_eq!(r.session.intervals.len(), 2);
+    assert_eq!(r.session.intervals[1].samples[1].load_bytes, LOAD_BYTES);
+}
+
+#[test]
+fn sleep_is_checked_before_the_next_sample_and_without_wall_time() {
+    assert_eq!(detected_sleep(Some(1000), Some(1099)), Some(false));
+    assert_eq!(detected_sleep(Some(1000), Some(1100)), Some(true));
+    assert_eq!(detected_sleep(Some(400), Some(200)), Some(true));
+    assert_eq!(detected_sleep(None, Some(0)), None);
+    assert_eq!(detected_sleep(Some(0), None), None);
+    let mut r = start();
+    let mut interface = Link(Medium::Wifi);
+    r.observe(&Time(0), &mut interface, &mut Source).unwrap();
+    r.authorize_load().unwrap();
+    let now = AfterSleep(2, 330);
+    assert!(r.resumed(&now));
+    r.observe(&now, &mut interface, &mut Source).unwrap();
+    assert_eq!(r.session.intervals[1].samples[0].at_ms, 2);
+    assert_eq!(r.session.intervals[1].samples[0].load_bytes, 0);
+    assert!(!r.resumed(&now));
+}
+
+#[test]
+fn a_full_mark_list_still_allows_measurement_and_stop() {
+    let mut r = start();
+    for index in 0..MAX_MARKS {
+        r.mark(&Time(index as u64)).unwrap();
+    }
+    assert!(matches!(r.mark(&Time(500)), Err(Fault::Marks)));
+    r.observe(&Time(700), &mut Link(Medium::Wifi), &mut Source)
+        .unwrap();
+    r.stop(&Time(702)).unwrap();
+    assert!(r.session.finished);
+    assert_eq!(r.session.intervals[0].marks_ms.len(), MAX_MARKS);
+}
+
+#[test]
+fn last_interval_can_be_stopped_after_a_wake() {
+    let mut r = start();
+    let mut source = Link(Medium::Wifi);
+    for index in 1..MAX_INTERVALS {
+        r.change(
+            &Time(index as u64),
+            source.connection(false),
+            Change::Retest,
+        )
+        .unwrap();
+    }
+    r.authorize_load().unwrap();
+    assert!(matches!(
+        r.observe(&Time(30_000), &mut source, &mut Source),
+        Err(Fault::Intervals)
+    ));
+    r.stop(&Time(30_001)).unwrap();
+    assert!(r.session.finished);
+    assert!(!r.load);
+    assert_eq!(r.session.intervals.len(), MAX_INTERVALS);
 }
 
 #[test]

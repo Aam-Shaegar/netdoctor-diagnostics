@@ -1,4 +1,5 @@
 mod network;
+mod power;
 pub mod profile;
 pub mod support;
 mod system;
@@ -20,6 +21,10 @@ impl Default for DeviceClock {
 impl Clock for DeviceClock {
     fn mono_ms(&self) -> u64 {
         self.0.elapsed().as_millis() as u64
+    }
+
+    fn suspended_ms(&self) -> Option<u64> {
+        power::suspended_ms()
     }
 
     fn utc_ms(&self) -> u64 {

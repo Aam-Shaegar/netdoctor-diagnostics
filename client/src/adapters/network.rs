@@ -241,7 +241,10 @@ impl MeasurementSource for Probes {
         });
         let (load_bytes, load_missing) = if !request.load {
             (0, None)
-        } else if !self.network.unchanged() {
+        } else if !self.network.unchanged()
+            || crate::service::detected_sleep(request.suspended_ms, super::power::suspended_ms())
+                != Some(false)
+        {
             (0, Some(Missing::Skipped))
         } else {
             match self.load() {

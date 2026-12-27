@@ -2296,6 +2296,7 @@ dependencies = [
  "ed25519-dalek",
  "hex",
  "keyring",
+ "libc",
  "objc2-core-wlan",
  "reqwest 0.12.28",
  "rusqlite",

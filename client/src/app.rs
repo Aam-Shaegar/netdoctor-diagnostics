@@ -128,13 +128,13 @@ impl Desktop {
             return self.complete();
         }
         let now = self.clock.mono_ms();
-        if recorder.paused || now < self.due_ms {
+        if recorder.paused || (now < self.due_ms && !recorder.resumed(&self.clock)) {
             return Ok(());
         }
         self.due_ms = now + recorder.period();
         match recorder.observe(&self.clock, &mut self.interface, &mut self.probes) {
-            Err(Fault::Limit) => {
-                self.problem = Some(Fault::Limit.to_string());
+            Err(error @ (Fault::Limit | Fault::Intervals)) => {
+                self.problem = Some(error.to_string());
                 return self.complete();
             }
             result => result?,

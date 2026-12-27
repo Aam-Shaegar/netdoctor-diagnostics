@@ -12,6 +12,10 @@ pub const MARK_RADIUS: u64 = 60 * SECOND;
 pub const LOAD_BYTES: u32 = 262_144;
 pub const MAX_LIGHT_BYTES: u64 = 32_000;
 
+pub fn detected_sleep(before: Option<u64>, after: Option<u64>) -> Option<bool> {
+    Some(before?.abs_diff(after?) >= 100)
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BeginSession {
@@ -29,6 +33,7 @@ pub struct RecordObservation {
     pub gateway: bool,
     pub load: bool,
     pub link: Connection,
+    pub suspended_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone)]
@@ -41,6 +46,7 @@ pub struct Recorder {
     start_ms: u64,
     last_tick: u64,
     last_utc: u64,
+    last_suspend: Option<u64>,
 }
 
 impl Recorder {
@@ -70,6 +76,7 @@ impl Recorder {
             start_ms: clock.mono_ms(),
             last_tick: 0,
             last_utc: now,
+            last_suspend: clock.suspended_ms(),
         })
     }
 
@@ -89,6 +96,10 @@ impl Recorder {
         let duration = self.settings.duration_secs * SECOND;
         self.elapsed(clock) >= duration
             || clock.utc_ms().saturating_sub(self.session.utc_ms) >= duration
+    }
+
+    pub fn resumed(&self, clock: &dyn Clock) -> bool {
+        detected_sleep(self.last_suspend, clock.suspended_ms()) == Some(true)
     }
 
     pub fn authorize_load(&mut self) -> Result<()> {
@@ -112,8 +123,10 @@ impl Recorder {
     }
 
     pub fn change(&mut self, clock: &dyn Clock, link: Connection, change: Change) -> Result<()> {
-        if self.session.intervals.len() >= MAX_INTERVALS
-            || (self.paused && change != Change::Resume)
+        if self.session.intervals.len() >= MAX_INTERVALS {
+            return Err(Fault::Intervals);
+        }
+        if (self.paused && change != Change::Resume)
             || (!self.paused && change == Change::Resume)
             || (change == Change::Cable && link.medium != Medium::Ethernet)
         {
@@ -125,6 +138,7 @@ impl Recorder {
         self.load = false;
         self.last_tick = now;
         self.last_utc = clock.utc_ms();
+        self.last_suspend = clock.suspended_ms();
         Ok(())
     }
 
@@ -135,7 +149,7 @@ impl Recorder {
         let now = self.elapsed(clock);
         let current = self.session.current()?;
         if current.marks_ms.len() >= MAX_MARKS {
-            return Err(Fault::Limit);
+            return Err(Fault::Marks);
         }
         current.mark(now)
     }
@@ -155,11 +169,16 @@ impl Recorder {
         let now = self.elapsed(clock);
         let utc = clock.utc_ms();
         let period = self.period();
+        let suspended = clock.suspended_ms();
+        let sleep = detected_sleep(self.last_suspend, suspended);
+        let wake = sleep == Some(true);
+        let full = self.session.intervals.len() >= MAX_INTERVALS;
         let previous = self.session.current()?;
-        if previous
-            .samples
-            .last()
-            .is_some_and(|s| now < s.at_ms + period)
+        if !wake
+            && previous
+                .samples
+                .last()
+                .is_some_and(|s| now < s.at_ms + period)
         {
             return Ok(());
         }
@@ -168,7 +187,11 @@ impl Recorder {
         let gap = now
             .saturating_sub(self.last_tick)
             .max(utc.saturating_sub(self.last_utc));
-        if gap > 2 * period + 5 * SECOND {
+        if wake || gap > 2 * period + 5 * SECOND {
+            self.load = false;
+            if full {
+                return Err(Fault::Intervals);
+            }
             let end = previous
                 .marks_ms
                 .last()
@@ -193,6 +216,7 @@ impl Recorder {
             gateway: self.settings.gateway,
             load,
             link: new,
+            suspended_ms: sleep.and(suspended),
         })?;
         if sample.at_ms != now
             || sample.load_bytes > LOAD_BYTES
@@ -215,6 +239,9 @@ impl Recorder {
         }
         self.last_tick = now;
         self.last_utc = utc;
+        if suspended.is_some() {
+            self.last_suspend = suspended;
+        }
         Ok(())
     }
 

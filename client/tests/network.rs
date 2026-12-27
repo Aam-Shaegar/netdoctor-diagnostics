@@ -30,9 +30,21 @@ fn basic_without_icmp_or_radio() {
             gateway: false,
             load: false,
             link,
+            suspended_ms: None,
         })
         .unwrap();
     assert_eq!(observation.gateway, Probe::Absent(Missing::Denied));
     assert_eq!(observation.load_bytes, 0);
     assert_eq!(observation.at_ms, 123);
+    let unconfirmed = probes
+        .measure(RecordObservation {
+            at_ms: 124,
+            gateway: false,
+            load: true,
+            link,
+            suspended_ms: None,
+        })
+        .unwrap();
+    assert_eq!(unconfirmed.load_missing, Some(Missing::Skipped));
+    assert_eq!(unconfirmed.load_bytes, 0);
 }
