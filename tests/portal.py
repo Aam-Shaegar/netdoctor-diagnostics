@@ -9,7 +9,8 @@ import psycopg
 
 from server.app import create
 from tests.api_helpers import Harness, isolated, restricted
-from tests.live import binary, issue, serve
+from tests.client import binary
+from tests.live import issue, serve
 from tests.test_accounting import impair
 
 

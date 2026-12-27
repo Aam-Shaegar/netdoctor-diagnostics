@@ -1,4 +1,6 @@
+import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -6,8 +8,18 @@ import tempfile
 from pathlib import Path
 
 from release.package import initialize
+from tests.budget import measure
 from tests.decisions import scenario
+from tests.first_signal import measurements
 from tests.updates import run
+
+
+def publish(heading, results):
+    content = json.dumps(results, indent=2, ensure_ascii=True)
+    print(content, flush=True)
+    if os.getenv("GITHUB_ACTIONS") == "true":
+        with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as file:
+            file.write(f"## {heading}\n\n```json\n{content}\n```\n\n")
 
 
 def main() -> None:
@@ -52,8 +64,9 @@ def main() -> None:
                 check=True,
             )
         run(application, tool, key)
-        print(scenario(target, model))
-        subprocess.run(
+        audit = scenario(target, model)
+        print(audit)
+        parity = subprocess.check_output(
             [
                 sys.executable,
                 "-m",
@@ -65,9 +78,60 @@ def main() -> None:
                 "--binary",
                 example,
             ],
-            check=True,
             env=env,
         )
+        result = json.loads(parity)
+        print(parity.decode())
+        subprocess.run(
+            [
+                "cargo",
+                "build",
+                "--locked",
+                "--release",
+                "-p",
+                "netdoctor-desktop",
+                "--example",
+                "webview",
+                "--features",
+                "tauri/custom-protocol",
+            ],
+            env=env,
+            check=True,
+        )
+        view = target / "examples" / ("webview.exe" if sys.platform == "win32" else "webview")
+        if sys.platform == "win32":
+            os.environ["PATH"] = str(target) + os.pathsep + os.environ["PATH"]
+        smoke = json.loads(subprocess.check_output([view], timeout=65))
+        assert smoke["runtime"] == "tauri-webview" and smoke["sent"] == 0 and smoke["seconds"] == 0
+        assert smoke["initial"] == "insufficient" and smoke["model"] == "scored"
+        assert smoke["shadow"] is True and smoke["version"] == result["version"]
+        assert smoke["intervals"][0]["gateway"]["missed"] == 18
+        publish(
+            "Измерения в нативной сборке",
+            {
+                "os": platform.system(),
+                "release": platform.release(),
+                "arch": platform.machine(),
+                "rules": smoke["rules"],
+                "e8_webview": True,
+                "model": result["version"],
+                "pairs": result["pairs"],
+                "max_abs_error": result["max_abs_error"],
+                "inference_us_p95": result["duration_us_p95"],
+                "decisions": audit["decisions"],
+                "e8_transfers": smoke["sent"],
+                "update_rollback": True,
+                "source": os.environ.get("GITHUB_SHA", "local"),
+            },
+        )
+        if os.getenv("ND_QUALIFY") == "1":
+            os.environ["ND_PROFILE"] = "release"
+            latency = measurements()
+            publish("Первый результат на локальных узлах", latency)
+            assert latency["p95_under_60_seconds"]
+            amount = measure(view, 3600, (8711, 8712))
+            publish("Час фоновой работы, процесс Tauri и байты HTTP", amount)
+            assert amount["meets_local_budgets"] and amount["runtime"] == "tauri-webview"
 
 
 if __name__ == "__main__":

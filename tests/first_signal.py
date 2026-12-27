@@ -8,10 +8,10 @@ from pathlib import Path
 import httpx
 
 from control.lab import HOSTS, points, publish
-from tests.live import binary, desktop
+from tests.client import binary, desktop
 
 
-def main():
+def measurements():
     first = []
     series = []
     with (
@@ -53,22 +53,17 @@ def main():
                 )
                 assert not call("transfers")
     i = math.ceil(len(first) * 0.95) - 1
-    print(
-        json.dumps(
-            {
-                "sessions": len(first),
-                "binary_sha256": hashlib.sha256(binary().read_bytes()).hexdigest(),
-                "p95_first_pair_seconds": round(sorted(first)[i], 4),
-                "p95_five_pairs_seconds": round(sorted(series)[i], 4),
-                "p95_under_60_seconds": sorted(first)[i] <= 60,
-                "loopback": True,
-                "gateway": False,
-                "radio": False,
-            },
-            indent=2,
-        )
-    )
+    return {
+        "sessions": len(first),
+        "binary_sha256": hashlib.sha256(binary().read_bytes()).hexdigest(),
+        "p95_first_pair_seconds": round(sorted(first)[i], 4),
+        "p95_five_pairs_seconds": round(sorted(series)[i], 4),
+        "p95_under_60_seconds": sorted(first)[i] <= 60,
+        "loopback": True,
+        "gateway": False,
+        "radio": False,
+    }
 
 
 if __name__ == "__main__":
-    main()
+    print(json.dumps(measurements(), indent=2))

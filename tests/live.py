@@ -1,4 +1,3 @@
-import json
 import os
 import socket
 import subprocess
@@ -17,6 +16,7 @@ from server.database import Database
 from server.partner import PartnerHTTP
 from server.service.dispatch import Dispatcher
 from tests.api_helpers import Harness, isolated, restricted
+from tests.client import desktop
 from tests.partner_fixture import Receiver
 
 
@@ -42,39 +42,6 @@ def serve(application, port):
             server.should_exit = True
             thread.join(10)
             assert not thread.is_alive()
-
-
-def binary(name="netdoctor"):
-    root = Path(os.environ.get("CARGO_TARGET_DIR", "target"))
-    folder = os.getenv("ND_PROFILE", "debug")
-    return root / folder / (name + ".exe" if os.name == "nt" else name)
-
-
-@contextmanager
-def desktop(directory):
-    proc = subprocess.Popen(
-        [binary(), "stdio"],
-        env={**os.environ, "ND_LOCAL_DIR": str(directory)},
-        text=True,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-    )
-
-    def call(op, **fields):
-        proc.stdin.write(json.dumps({"op": op, **fields}) + "\n")
-        proc.stdin.flush()
-        result = json.loads(proc.stdout.readline())
-        if "error" in result:
-            raise RuntimeError(result["error"])
-        return result["value"]
-
-    try:
-        yield call
-    finally:
-        proc.stdin.close()
-        proc.wait(timeout=10)
-        proc.stdout.close()
-        assert proc.returncode == 0
 
 
 def record(call):

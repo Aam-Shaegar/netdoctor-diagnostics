@@ -146,7 +146,10 @@ def measure(
                 if child.poll() is None:
                     child.terminate()
             elapsed = time.monotonic() - start
-        intervals = json.loads(data)["intervals"]
+        observed = json.loads(data)
+        intervals = observed["intervals"]
+        if not intervals or elapsed < seconds or any(row["load_bytes"] for row in intervals):
+            raise RuntimeError("Наблюдение не выдержало длительность или запустило лишнюю нагрузку")
         totals = [counter.successes for counter in counters]
         retained = [
             sum(row[key]["attempts"] - row[key]["missed"] for row in intervals)
@@ -156,6 +159,9 @@ def measure(
         if min(*totals, handshakes[0]) < seconds // 30 * 0.95:
             raise RuntimeError("Контрольные точки были недоступны или процесс приостановлен")
         return {
+            "runtime": observed.get("runtime", "rust-cli"),
+            "rules": observed.get("rules"),
+            "os_release": platform.release(),
             "platform": platform.system(),
             "arch": platform.machine(),
             "binary_sha256": digest,
@@ -163,6 +169,8 @@ def measure(
             "cpu_seconds": round(cpu, 4),
             "cpu_percent_of_one_core": round(100 * cpu / elapsed, 5),
             "http_bytes_both_directions": sum(c.total for c in counters),
+            "includes_transport_headers": False,
+            "loopback": True,
             "first_response_seconds": round(min(c.first for c in counters if c.first) - start, 3),
             "successful_http_responses": totals,
             "tcp_connections_without_payload": handshakes,

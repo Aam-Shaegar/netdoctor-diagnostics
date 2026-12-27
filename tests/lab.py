@@ -7,7 +7,8 @@ from uuid import uuid4
 import httpx
 
 from common.files import private, secret
-from tests.live import desktop, issue, record
+from tests.client import desktop
+from tests.live import issue, record
 
 ORIGIN = "http://127.0.0.1:8710"
 

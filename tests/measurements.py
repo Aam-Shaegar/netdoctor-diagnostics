@@ -6,7 +6,8 @@ from pathlib import Path
 from fastapi import Request, Response
 
 from control.point import create_app
-from tests.live import desktop, serve
+from tests.client import desktop
+from tests.live import serve
 
 
 def main():
