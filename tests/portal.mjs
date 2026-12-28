@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { publish } from "./templates.mjs";
+import { makeLogo } from "./logo.mjs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -305,21 +306,7 @@ try {
   await input("hours").fill("Каждый день с 08:00 до 22:00");
   await input("support_url").fill("https://support.example.org/help");
   await page.getByRole("radio", { name: "Синий" }).check();
-  const testLogo = await page.evaluate(() => {
-    const c = document.createElement("canvas");
-    c.width = c.height = 64;
-    const context = c.getContext("2d");
-    context.fillStyle = "#2358a9";
-    context.fillRect(0, 0, 64, 64);
-    context.fillStyle = "white";
-    context.fillRect(16, 16, 32, 32);
-    return c.toDataURL().split(",")[1];
-  });
-  await input("logo_file").setInputFiles({
-    name: "badge.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(testLogo, "base64"),
-  });
+  await input("logo_file").setInputFiles(await makeLogo(page));
   await seen("Заменить логотип");
   const file = page.waitForEvent("download");
   await click("Экспорт");

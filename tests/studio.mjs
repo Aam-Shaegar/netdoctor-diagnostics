@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
+import { makeLogo } from "./logo.mjs";
 
 export async function design(browser, publish) {
   const page = await browser.newPage({
@@ -74,7 +75,7 @@ export async function design(browser, publish) {
     await button("Сбросить").click();
     await button("Отмена").click();
     assert.equal(await field("name").inputValue(), "Северная связь");
-    await field("logo").setInputFiles("src-tauri/icons/128x128.png");
+    await field("logo").setInputFiles(await makeLogo(page));
     await button("Убрать логотип").waitFor();
     await button("Далее").click();
     await page.getByText("10 375", { exact: true }).waitFor();
@@ -84,6 +85,9 @@ export async function design(browser, publish) {
     assert.equal(template.profile.name, "Северная связь");
     assert.equal(template.profile.initials, "СС");
     assert.equal(template.profile.logo.length, 49152);
+    const pixels = Buffer.from(template.profile.logo, "base64");
+    const alpha = (y) => pixels[4 * (y * 96 + 48) + 3];
+    assert.deepEqual([alpha(0), alpha(48), alpha(95)], [0, 255, 0]);
     assert.equal(template.terms.line_minor, 125);
     assert.equal(template.unit, null);
     assert.deepEqual(Object.keys(template).sort(), [
