@@ -312,6 +312,7 @@ impl Desktop {
             Request::State => return Ok(self.state()),
             Request::Watch { session, revision } => return Ok(self.watch(session, revision)),
             Request::Companies => return Ok(json!(self.companies)),
+            Request::CompanyProfile => return Ok(json!(self.companies.current())),
             Request::InspectCompany { address } => return self.inspect_company(&address),
             Request::ConnectCompany { proposal } => self.connect_company(proposal)?,
             Request::SelectCompany { id } => self.select_company(id)?,

@@ -1,3 +1,4 @@
+import base64
 import os
 import subprocess
 import tempfile
@@ -37,11 +38,24 @@ def cabinet(api, org, writes):
     return serve(app, 8710)
 
 
+def badge():
+    pixels = bytearray()
+    for y in range(96):
+        for x in range(96):
+            ink = 18 <= x < 78 and (x - 18) % 22 < 15 and 74 >= y >= 55 - 17 * ((x - 18) // 22)
+            pixels.extend((255, 255, 255, 255) if ink else (25, 88, 187, 255))
+    return base64.b64encode(pixels).decode()
+
+
 def publish(http, api, org, name, revision=0):
     auth = http.post("sessions", json=api.credentials("admin", org, True)).raise_for_status().json()
     http.headers["Authorization"] = "Bearer " + auth["token"]
     http.put(
-        "company", json={"revision": revision, "profile": {**DEMO, "name": name}}
+        "company",
+        json={
+            "revision": revision,
+            "profile": {**DEMO, "name": name, "logo": badge(), "phone": "+7 (000) 000-00-00"},
+        },
     ).raise_for_status()
     auth = http.post("sessions", json=api.credentials("agent", org)).raise_for_status().json()
     http.headers["Authorization"] = "Bearer " + auth["token"]
@@ -73,6 +87,7 @@ def main():
             writes.clear()
             first = call("inspect_company", address=ADDRESS)
             assert first["compatible"] and not call("state")["company"]
+            assert call("company_profile") is None
             with pytest.raises(RuntimeError):
                 call("connect_company", proposal=str(uuid4()))
             with pytest.raises(RuntimeError):
@@ -80,6 +95,21 @@ def main():
             chosen = call("inspect_company", address=ADDRESS + "/")
             state = call("connect_company", proposal=chosen["proposal"])
             assert state["company"]["name"] == DEMO["name"] and state["lab"]
+            current = call("company_profile")
+            assert current == chosen["company"] and current["profile"] == {
+                **DEMO,
+                "logo": badge(),
+                "phone": "+7 (000) 000-00-00",
+            }
+            assert current["installation"] == state["company"]["installation"]
+            assert current["revision"] == state["company"]["revision"]
+            assert not state["company"].keys() & {
+                "greeting",
+                "support_url",
+                "phone",
+                "hours",
+                "logo",
+            }
             north = call("companies")["selected"]
             assert not call("history")
             with pytest.raises(RuntimeError):
@@ -107,7 +137,9 @@ def main():
             )
         with desktop(home) as call:
             assert call("companies")["selected"] == north and len(call("history")) == 2
+            assert call("company_profile") == current
             call("select_company", id=None)
+            assert call("company_profile") is None
             assert call("history")[0]["id"] == original and not call("transfers")
             with pytest.raises(RuntimeError):
                 call("forget_company", id=north)

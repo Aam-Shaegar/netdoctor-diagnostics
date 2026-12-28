@@ -32,6 +32,7 @@ const outside = [];
 const errors = [];
 const commands = [];
 let last = Promise.resolve();
+let stressProfile = false;
 const screenshot = async (name) => {
   if (process.env.ND_CAPTURES)
     await page.screenshot({
@@ -67,6 +68,14 @@ await page.exposeFunction("localRequest", async (input) => {
     if (line.done) throw Error("Процесс ядра завершился");
     const { error, value } = JSON.parse(line.value);
     if (error) throw Error(error);
+    if (stressProfile && input.op === "company_profile" && value) {
+      Object.assign(value.profile, {
+        name: "Д".repeat(56),
+        greeting: "Д".repeat(160),
+        hours: "Д".repeat(80),
+        support_url: "https://support.example.org/".padEnd(240, "a"),
+      });
+    }
     return value;
   });
   last = call.catch(() => undefined);
@@ -105,18 +114,56 @@ try {
     assert.ok(await button("Подключить компанию").last().isDisabled());
     await page.getByLabel(/Я сверил название/).check();
     await page.clock.fastForward(250);
+    const helpButton = button("Контакты поддержки");
+    const welcome = page.getByText("Здесь можно проверить подключение", {
+      exact: true,
+    });
+    assert.equal(await helpButton.count(), 0);
+    assert.equal(await welcome.count(), 0);
+    assert.ok(!commands.includes("company_profile"));
     await screenshot("connection");
     await button("Подключить компанию").last().click();
     await heading("Проверка связи");
-    await click("Компания");
+    await welcome.waitFor();
+    await helpButton.click();
+    await click("Проверить подключение компании");
     await heading("Подключено");
     await click("Перейти в локальный режим");
     await heading("Сохранённые компании");
     await screenshot("saved");
+    assert.equal(await helpButton.count(), 0);
+    assert.equal(await welcome.count(), 0);
     await click("Выбрать");
     await heading("Проверка связи");
     await button("Северная связь").waitFor();
     await page.setViewportSize({ width: 1190, height: 814 });
+    await welcome.waitFor();
+    await helpButton.focus();
+    await page.keyboard.press("Enter");
+    const help = page.getByRole("dialog", { name: "Служба поддержки" });
+    await help
+      .getByText("https://support.example.org/help", { exact: true })
+      .waitFor();
+    assert.ok(await help.getByText("По будням", { exact: true }).isVisible());
+    assert.ok(
+      await help.getByText("+7 (000) 000-00-00", { exact: true }).isVisible(),
+    );
+    const corner = await help
+      .locator("canvas")
+      .evaluate((el) =>
+        Array.from(el.getContext("2d").getImageData(1, 1, 1, 1).data),
+      );
+    assert.deepEqual(corner, [25, 88, 187, 255]);
+    assert.equal(await help.locator("a").count(), 0);
+    await screenshot("connected-help");
+    await page.setViewportSize({ width: 780, height: 600 });
+    assert.ok(await help.evaluate((el) => el.scrollWidth === el.clientWidth));
+    await page.keyboard.press("Escape");
+    await help.waitFor({ state: "hidden" });
+    assert.ok(await helpButton.evaluate((el) => el === document.activeElement));
+    await screenshot("connected-small");
+    await page.setViewportSize({ width: 1190, height: 814 });
+    assert.equal(commands.filter((cmd) => cmd === "company_profile").length, 2);
     assert.equal(commands.includes("share"), false);
   }
   await screenshot(process.env.ND_COMPANY_TEST ? "connected" : "start");
@@ -304,6 +351,31 @@ try {
       ),
     );
     await screenshot("screen-" + width);
+  }
+  if (process.env.ND_COMPANY_TEST) {
+    assert.equal(commands.filter((cmd) => cmd === "company_profile").length, 3);
+    stressProfile = true;
+    await page.setViewportSize({ width: 780, height: 600 });
+    await page.reload();
+    await page.getByText("Д".repeat(160), { exact: true }).waitFor();
+    await click("Контакты поддержки");
+    const help = page.getByRole("dialog", { name: "Служба поддержки" });
+    await help.getByText("Д".repeat(80), { exact: true }).waitFor();
+    assert.ok(
+      await help.evaluate(
+        (el) =>
+          el.clientWidth === el.scrollWidth && el.offsetHeight <= innerHeight,
+      ),
+    );
+    assert.ok(
+      await page.evaluate(
+        () =>
+          document.querySelector("main").scrollWidth <=
+          document.querySelector("main").clientWidth,
+      ),
+    );
+    await click("Закрыть контакты");
+    assert.equal(commands.filter((cmd) => cmd === "company_profile").length, 4);
   }
   assert.equal(commands.includes("share"), Boolean(process.env.ND_TEST_LINK));
   assert.deepEqual(outside, []);

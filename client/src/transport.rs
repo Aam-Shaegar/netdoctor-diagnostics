@@ -13,6 +13,7 @@ pub enum Request {
     },
     History,
     Companies,
+    CompanyProfile,
     InspectCompany {
         address: String,
     },

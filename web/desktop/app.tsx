@@ -17,6 +17,8 @@ import {
   type Command,
   elapsed,
 } from "./types";
+import { Support, useBrand } from "./Support";
+import { Wordmark } from "../company";
 import { Companies } from "./Companies";
 import { Start } from "./Start";
 import { refreshWhileVisible } from "./refresh";
@@ -33,6 +35,7 @@ function App() {
   const [generation, setGeneration] = useState(0);
   const [page, setPage] = useState<Page>("home");
   const [status, setStatus] = useState<State>();
+  const brand = useBrand(status?.company, generation);
   const snapshot = useRef<State | undefined>(undefined);
   const accept = useCallback((next: State) => {
     snapshot.current = next;
@@ -211,9 +214,24 @@ function App() {
                 onClick={() => change("companies")}
                 title={status?.company?.service}
               >
-                <Building2 />
-                <span>{status?.company?.name || "Подключить компанию"}</span>
+                {brand ? (
+                  <Wordmark profile={brand.profile} />
+                ) : (
+                  <>
+                    <Building2 />
+                    <span>
+                      {status?.company?.name || "Подключить компанию"}
+                    </span>
+                  </>
+                )}
               </button>
+            )}
+            {brand && page !== "companies" && (
+              <Support
+                key={generation}
+                company={brand}
+                manage={() => change("companies")}
+              />
             )}
             <button onClick={() => change("privacy")} className="status">
               <ShieldCheck />
@@ -329,6 +347,7 @@ function App() {
             <Live active={active} busy={busy} act={run} />
           ) : (
             <Start
+              greeting={brand?.profile.greeting}
               lab={status.lab}
               busy={busy}
               history={history}

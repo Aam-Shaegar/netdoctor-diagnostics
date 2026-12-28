@@ -35,6 +35,10 @@ pub struct Identity {
     logo: Option<String>,
     phone: String,
     hours: String,
+    #[serde(default)]
+    greeting: String,
+    #[serde(default)]
+    support_url: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -95,6 +99,22 @@ fn display(value: &str, max: usize) -> bool {
         !value.chars().any(|c|c.is_control() || matches!(c,'<'|'>'|'\u{061c}'|'\u{200b}'..='\u{200f}'|'\u{2028}'..='\u{202e}'|'\u{2060}'..='\u{206f}'|'\u{feff}'))
 }
 
+fn valid_support(value: &str) -> bool {
+    if value.is_empty() {
+        return true;
+    }
+    let Some(rest) = value.strip_prefix("https://") else {
+        return false;
+    };
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    value.len() <= 240
+        && ascii_host(host)
+        && path
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'~' | b'/' | b'-'))
+        && !path.split('/').any(|s| matches!(s, "." | ".."))
+}
+
 fn valid_phone(value: &str) -> bool {
     if value.is_empty() {
         return true;
@@ -111,7 +131,8 @@ fn valid_phone(value: &str) -> bool {
 impl Company {
     pub fn identity(&self) -> serde_json::Value {
         serde_json::json!({"name":self.profile.name, "initials":self.profile.initials,
-            "palette":self.profile.palette, "service": self.site.service})
+            "palette":self.profile.palette, "service": self.site.service,
+            "installation": self.installation, "revision": self.revision})
     }
 
     fn validate(&self) -> Result<()> {
@@ -151,6 +172,8 @@ impl Company {
             || !display(&badge.phone, 26)
             || !valid_phone(&badge.phone)
             || !display(&badge.hours, 80)
+            || !display(&badge.greeting, 160)
+            || !valid_support(&badge.support_url)
             || !(1..=20).contains(&self.allowed_clients.len())
             || self.allowed_clients.iter().any(|v| {
                 v.split('.').count() != 3
@@ -445,6 +468,26 @@ mod tests {
     }
 
     #[test]
+    fn cached_contact_metadata_is_validated_once_and_not_polled() {
+        let mut d = sample();
+        assert_eq!(d.profile.greeting, "");
+        assert_eq!(d.profile.support_url, "");
+        d.profile.logo = Some("A".repeat(49_152));
+        d.profile.greeting = "Добрый день!".into();
+        d.profile.support_url = "https://care.example.org/help/Guide_v2~1.html".into();
+        let correct = address(&d.site.service).unwrap();
+        let data = Company::decode(&correct, &serde_json::to_vec(&d).unwrap()).unwrap();
+        assert_eq!(data.profile.support_url, d.profile.support_url);
+        let id = data.identity();
+        assert_eq!(id["revision"], 1);
+        assert_eq!(id["installation"], d.installation.to_string());
+        assert!(id.to_string().len() < 350);
+        for field in ["logo", "phone", "greeting", "support_url", "hours"] {
+            assert!(id.get(field).is_none());
+        }
+    }
+
+    #[test]
     fn refuse_a_different_origin_invalid_values_or_untrusted_pixels() {
         let mut d = sample();
         let correct = address(&d.site.service).unwrap();
@@ -459,6 +502,31 @@ mod tests {
         let mut v = serde_json::to_value(&d).unwrap();
         for (field, invalid) in [
             ("/profile/phone", json!("номер")),
+            ("/profile/greeting", json!("Иное\u{202e} имя")),
+            ("/profile/greeting", json!("a".repeat(161))),
+            ("/profile/greeting", json!("<img>")),
+            ("/profile/support_url", json!("javascript:alert(0)")),
+            (
+                "/profile/support_url",
+                json!("https://test.example.org/../a"),
+            ),
+            (
+                "/profile/support_url",
+                json!("https://test.example.org/./a"),
+            ),
+            (
+                "/profile/support_url",
+                json!("https://test.example.org:8810"),
+            ),
+            (
+                "/profile/support_url",
+                json!("https://test.example.org/?p=1"),
+            ),
+            ("/profile/support_url", json!("https://localhost")),
+            (
+                "/profile/support_url",
+                json!(format!("https://test.example.org/{}", "a".repeat(220))),
+            ),
             ("/profile/name", json!("N\u{202e}ame")),
             ("/profile/initials", json!("a")),
             ("/profile/palette", json!("css")),

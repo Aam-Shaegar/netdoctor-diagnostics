@@ -83,7 +83,7 @@ export interface Active {
 export interface Company {
   installation: string;
   site: import("../company").Site;
-  profile: Omit<import("../company").Profile, "greeting" | "support_url">;
+  profile: import("../company").Profile;
   revision: number;
   report_days: number;
   grant_seconds: number;
@@ -105,6 +105,8 @@ export interface Progress {
 export interface State {
   revision: number;
   company: {
+    installation: string;
+    revision: number;
     name: string;
     initials: string;
     palette: string;
@@ -191,7 +193,7 @@ export interface Preview {
 }
 export type Command =
   | { op: "watch"; revision: number; session: string }
-  | { op: "companies" }
+  | { op: "companies" | "company_profile" }
   | { op: "inspect_company"; address: string }
   | { op: "connect_company"; proposal: string }
   | { op: "select_company"; id: string | null }

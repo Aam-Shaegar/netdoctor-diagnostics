@@ -25,6 +25,7 @@ import {
 } from "./types";
 
 export function Start({
+  greeting,
   lab,
   begin,
   replay,
@@ -32,6 +33,7 @@ export function Start({
   open,
   busy,
 }: {
+  greeting?: string;
   lab: boolean;
   begin: (s: Settings) => void;
   replay: () => void;
@@ -59,7 +61,10 @@ export function Start({
     <>
       <div className="intro">
         <h1>Проверка связи</h1>
-        <p>Сравните замеры до и после сбоя, чтобы выбрать следующий шаг.</p>
+        <p>
+          {greeting ||
+            "Сравните замеры до и после сбоя, чтобы выбрать следующий шаг."}
+        </p>
       </div>
       <div className="homegrid">
         <form
@@ -306,7 +311,7 @@ export function Start({
               <path
                 d="M0 66L18 60L36 68L54 56L72 71L90 55L108 65L126 47L144 70L162 20L180 83L198 29L216 59L234 45L252 55L270 42L288 50L310 44"
                 fill="none"
-                stroke="#62e8c1"
+                stroke="var(--shine, #62e8c1)"
                 strokeWidth="2.5"
               />
               <path
