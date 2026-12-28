@@ -45,7 +45,7 @@ struct Manifest {
 }
 
 struct Model {
-    runtime: TypedRunnableModel<TypedModel>,
+    runtime: Arc<TypedRunnableModel>,
     temperature: f32,
 }
 
@@ -201,11 +201,11 @@ impl Model {
             return Err(Prediction::Incompatible);
         }
         let scores = outputs[0]
-            .as_slice::<f32>()
+            .to_plain_array_view::<f32>()
             .map_err(|_| Prediction::Failed)?;
         let top = scores.iter().copied().fold(f32::NEG_INFINITY, f32::max);
         let mut probs = [0.0; 6];
-        for (prob, score) in probs.iter_mut().zip(scores) {
+        for (prob, score) in probs.iter_mut().zip(scores.iter()) {
             *prob = ((score - top) / self.temperature).exp();
         }
         let sum: f32 = probs.iter().sum();

@@ -1,4 +1,4 @@
-use netdoctor::adapters::distribution::Distribution;
+use netdoctor_release::Distribution;
 use std::path::Path;
 use std::process::{Command, ExitCode};
 

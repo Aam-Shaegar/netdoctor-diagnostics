@@ -11,7 +11,7 @@ use uuid::Uuid;
 pub const SECOND: u64 = 1_000;
 pub const HOUR: u64 = 3_600 * SECOND;
 pub const LOCAL_TTL: u64 = 24 * HOUR;
-pub const PROFILE_SCHEMA: u32 = 3;
+pub use netdoctor_release::PROFILE_SCHEMA;
 pub const RULESET: &str = "rules.v5";
 pub const MAX_CONTIGUOUS_MS: u64 = 45 * SECOND;
 pub const HEALTH_TTL_MS: u64 = 45 * SECOND;

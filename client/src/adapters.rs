@@ -37,5 +37,5 @@ impl Clock for DeviceClock {
 pub mod model;
 pub mod registry;
 
-pub mod distribution;
+pub use netdoctor_release as distribution;
 pub mod seal;

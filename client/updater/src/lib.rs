@@ -8,6 +8,8 @@ use std::path::{Component, Path, PathBuf};
 use tempfile::{NamedTempFile, TempDir};
 use uuid::Uuid;
 
+pub const PROFILE_SCHEMA: u32 = 3;
+
 type Check<T> = Result<T, UpdateError>;
 
 #[derive(Debug, thiserror::Error)]
@@ -132,7 +134,7 @@ impl Distribution<'_> {
         let value: Release = serde_json::from_slice(&raw).map_err(|_| UpdateError::Invalid)?;
         if value.target != self.target
             || value.schema != "application.v1"
-            || value.profile_schema != crate::domain::PROFILE_SCHEMA
+            || value.profile_schema != PROFILE_SCHEMA
             || value.revision == 0
             || value.percent > 100
             || !matches!(value.channel.as_str(), "test" | "stable")

@@ -1,0 +1,20 @@
+[package]
+name = "netdoctor-release"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[[bin]]
+name = "nd-update"
+path = "src/main.rs"
+
+[dependencies]
+ed25519-dalek.workspace = true
+sha2.workspace = true
+hex.workspace = true
+tempfile.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
