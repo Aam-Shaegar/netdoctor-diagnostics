@@ -43,7 +43,7 @@ def publish(
     channel: str,
     version: str,
 ) -> Publication:
-    if root.exists():
+    if root.exists() or root.is_symlink():
         raise ValueError("Каталог уже существует")
     root.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=root.parent) as temp:
@@ -56,26 +56,38 @@ def publish(
             copied = destination / artifact.file
             copied.write_bytes(data)
             validate_installer(copied, data, target, channel)
-            entries.append(asdict(artifact))
-        raw = json.dumps(
-            {
-                "schema": "installer.v1",
-                "publisher": publisher,
-                "version": version,
-                "channel": channel,
-                "artifacts": entries,
-            },
-            sort_keys=True,
-            ensure_ascii=False,
-            indent=2,
-        ).encode()
-        (destination / "catalog.json").write_bytes(raw)
-        (destination / "catalog.sig").write_bytes(key.sign(raw))
-        verified = Publication.open(
-            destination, key.public_key().public_bytes_raw().hex(), allow_test=True
-        )
-        destination.rename(root)
-        return verified
+            entries.append(artifact)
+        return _seal(destination, root, key, publisher, channel, version, entries)
+
+
+def _seal(
+    destination: Path,
+    root: Path,
+    key: Ed25519PrivateKey,
+    publisher: str,
+    channel: str,
+    version: str,
+    entries: list[Artifact],
+) -> Publication:
+    raw = json.dumps(
+        {
+            "schema": "installer.v1",
+            "publisher": publisher,
+            "version": version,
+            "channel": channel,
+            "artifacts": [asdict(item) for item in entries],
+        },
+        sort_keys=True,
+        ensure_ascii=False,
+        indent=2,
+    ).encode()
+    (destination / "catalog.json").write_bytes(raw)
+    (destination / "catalog.sig").write_bytes(key.sign(raw))
+    verified = Publication.open(
+        destination, key.public_key().public_bytes_raw().hex(), allow_test=channel == "test"
+    )
+    destination.rename(root)
+    return verified
 
 
 def main() -> None:

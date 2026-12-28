@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 
-const { url, point, hash } = JSON.parse(readFileSync(0, "utf8"));
+const { url, point, hashes } = JSON.parse(readFileSync(0, "utf8"));
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   const page = await browser.newPage({
@@ -46,17 +46,22 @@ try {
   await capture("install-small", 320);
   await page.setViewportSize({ width: 1230, height: 860 });
   await page.getByText("Как проверить установщик").click();
-  await visible(hash);
-  const download = page.waitForEvent("download");
-  await page.getByRole("link", { name: /macOS · Apple/ }).click();
-  const file = await download;
-  assert.equal(
-    createHash("sha256")
-      .update(readFileSync(await file.path()))
-      .digest("hex"),
-    hash,
-  );
-  await file.delete();
+  const targets = Object.keys(hashes);
+  assert.equal(await page.locator("a[download]").count(), targets.length);
+  for (const filename of targets) {
+    if (!filename.startsWith("catalog.")) await visible(hashes[filename]);
+    const download = page.waitForEvent("download");
+    await page.locator('a[href="/downloads/' + filename + '"]').click();
+    const file = await download;
+    assert.equal(file.suggestedFilename(), filename);
+    assert.equal(
+      createHash("sha256")
+        .update(readFileSync(await file.path()))
+        .digest("hex"),
+      hashes[filename],
+    );
+    await file.delete();
+  }
   await click("Проверить доступность");
   await visible(/Получен ответ за/);
   assert.deepEqual(
@@ -90,7 +95,9 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Установка OK · SHA-256, три ширины, один HEAD, отказ связи, ввод кода без отправки",
+    "Установка OK · файлов с проверкой SHA-256",
+    targets.length,
+    "· три ширины, один HEAD, отказ связи, ввод кода без отправки",
   );
 } finally {
   await browser.close();
