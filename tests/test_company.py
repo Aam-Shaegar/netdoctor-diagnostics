@@ -287,3 +287,72 @@ async def test_readiness_only_uses_the_current_organization_and_recent_worker(ap
             "UPDATE delivery_health SET checked_at=clock_timestamp()-interval '181 seconds'"
         )
     assert not (await api.http.get("company/readiness", headers=north)).json()["worker"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("order", ["cancel_first", "arrived", "withdrawn", "concurrent"])
+async def test_bound_cancellation_is_final_for_either_delivery_order(api, order):
+    agent = await api.login()
+    case = await api.case(agent)
+    body = await api.report(agent, case, training=True)
+    proof = {"Authorization": "Bearer " + body["revoke_key"]}
+    signed = {
+        "X-ND-Client": "0.2.0",
+        "Idempotency-Key": body["key"],
+        "X-ND-Retention-Days": "2",
+    }
+    app = create(restricted(api.dsn), api.key, lambda: api.now, site=Site.model_validate(CONFIG))
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url=CONFIG["service"] + "/api/v1/",
+        ) as client,
+    ):
+        public = (await client.get(CONFIG["service"] + "/install/company.json")).json()
+        assigned = "companies/" + public["installation"] + "/"
+        wrong = "companies/" + str(uuid4()) + "/"
+        reports = assigned + "reports"
+        op = "report-operations/" + body["key"]
+        abort = assigned + op
+        locate = abort + "/receipt"
+        assert (await client.delete(wrong + op, headers=proof)).status_code == 410
+        assert not api.query("SELECT operation FROM cancelled_operations")
+        if order == "concurrent":
+            upload, stop = await asyncio.gather(
+                client.post(reports, json=body, headers=signed),
+                client.delete(abort, headers=proof),
+            )
+            assert upload.status_code in {200, 410}
+            assert stop.status_code == 204
+        elif order != "cancel_first":
+            sent = (await client.post(reports, json=body, headers=signed)).raise_for_status().json()
+            assert (await client.delete(abort, headers=agent)).status_code == 404
+            assert (await client.post(locate, headers=proof)).json() == sent
+            assert api.query("SELECT training FROM report_bodies") == [(True,)]
+            if order == "withdrawn":
+                revoke = "reports/" + sent["id"] + "/revoke"
+                assert (await client.post(wrong + revoke, headers=proof)).status_code == 410
+                assert (await client.post(assigned + revoke, headers=agent)).status_code == 404
+                assert api.query("SELECT training FROM report_bodies") == [(True,)]
+                for _ in range(2):
+                    assert (await client.post(assigned + revoke, headers=proof)).status_code == 204
+                assert (await client.post(locate, headers=proof)).json() == {
+                    **sent,
+                    "status": "revoked",
+                }
+                assert (await client.post(reports, json=body, headers=signed)).status_code == 410
+                assert api.query("SELECT training FROM report_bodies") == [(False,)]
+                assert not api.query("SELECT receipt_id FROM observations")
+                assert not (await client.get("cases/" + case, headers=agent)).json()["reports"]
+        if order != "concurrent":
+            assert (await client.delete(abort, headers=proof)).status_code == 204
+        for retry in (False, True):
+            if retry:
+                assert (await client.delete(abort, headers=proof)).status_code == 204
+            assert not api.query("SELECT receipt_id FROM report_bodies")
+            assert not api.query("SELECT receipt_id FROM observations")
+            assert not api.query("SELECT id FROM receipts WHERE erased_at IS NULL")
+            assert not (await client.get("cases/" + case, headers=agent)).json()["reports"]
+            assert (await client.post(reports, json=body, headers=signed)).status_code == 410
+            assert (await client.post(locate, headers=proof)).status_code == 404

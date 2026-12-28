@@ -126,6 +126,13 @@ def main():
             assert (
                 writes[-1] == "/api/v1/companies/" + chosen["company"]["installation"] + "/reports"
             )
+            assert call("withdraw", id=transfer["id"], erase=False)["state"] == "revoked"
+            assert writes[-1].startswith(
+                "/api/v1/companies/" + current["installation"] + "/reports/"
+            )
+            assert writes[-1].endswith("/revoke")
+            assert api.query("SELECT training FROM report_bodies") == [(False,)]
+            assert not http.get("cases/" + case).raise_for_status().json()["reports"]
             assert call("withdraw", id=transfer["id"], erase=True)["state"] == "erased"
             assert not api.query("SELECT receipt_id FROM report_bodies")
             p = record(call)
@@ -164,7 +171,13 @@ def main():
             with cabinet(api, "north", writes):
                 for item in call("transfers"):
                     if item["state"] in {"queued", "unconfirmed"}:
-                        call("withdraw", id=item["id"], erase=True)
+                        assert call("withdraw", id=item["id"], erase=True)["state"] == "erased"
+                        assert writes[-1] == (
+                            "/api/v1/companies/"
+                            + current["installation"]
+                            + "/report-operations/"
+                            + item["id"]
+                        )
             with cabinet(api, "south", writes):
                 selected = call("inspect_company", address=ADDRESS)
                 call("connect_company", proposal=selected["proposal"])
