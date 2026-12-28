@@ -1,6 +1,7 @@
 import json
 import os
 import secrets
+import socket
 from pathlib import Path
 
 import pytest
@@ -69,6 +70,23 @@ def test_load_refuses_wrong_content_after_import(pack, monkeypatch):
     with pytest.raises(launch.Stop, match="состава"):
         launch.load_images(pack, manifest)
     assert calls == [("image", "load", "--input", str(pack / "images.tar.gz"))]
+
+
+def test_restart_accepts_closed_connections_but_not_a_listener(monkeypatch):
+    with socket.socket() as service:
+        service.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        service.bind(("127.0.0.1", 0))
+        service.listen(1)
+        service.settimeout(3)
+        address = service.getsockname()
+        monkeypatch.setattr(launch, "PORTS", (address[1],))
+        with pytest.raises(launch.Stop, match="занят"):
+            launch.free_ports()
+        with socket.create_connection(address, timeout=3) as client:
+            connection, _ = service.accept()
+            connection.close()
+            assert client.recv(1) == b""
+    launch.free_ports()
 
 
 def test_scope_and_private_files(tmp_path, monkeypatch):

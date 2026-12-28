@@ -343,6 +343,7 @@ def free_ports() -> None:
     for port in PORTS:
         with socket.socket() as test:
             try:
+                test.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 test.bind(("127.0.0.1", port))
             except OSError:
                 raise Stop(
