@@ -188,6 +188,13 @@ def create(
         def download_studio() -> FileResponse:
             return FileResponse(studio, filename=studio.name, media_type="application/octet-stream")
 
+    pilot = root / "pilot" / "NetDoctor.html"
+    if pilot.is_file():
+
+        @app.get("/portal/Pilot.html", include_in_schema=False)
+        def download_pilot() -> FileResponse:
+            return FileResponse(pilot, filename="Pilot.html", media_type="application/octet-stream")
+
     for page in ("portal", "install"):
         if (root / page).is_dir():
             app.mount("/" + page, StaticFiles(directory=root / page, html=True), name=page)

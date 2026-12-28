@@ -202,3 +202,48 @@
     padding: 4px 0;
   }
 }
+
+.monthly .pilot-tool summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 17px;
+  font-weight: 620;
+  color: var(--teal);
+}
+.monthly .pilot-tool summary::after {
+  content: "+";
+  margin-left: auto;
+  font-size: 22px;
+}
+.monthly .pilot-tool[open] summary::after {
+  content: "−";
+}
+.monthly .pilot-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 30px;
+  padding-top: 22px;
+}
+.monthly .pilot-pair > section:nth-child(2) > p {
+  margin: 12px 0 16px;
+  font-size: 15px;
+}
+.monthly .pilot-pair > section:nth-child(2) > h2:not(:first-child) {
+  margin-top: 32px;
+}
+.monthly .pilot-pair a {
+  font-size: 14px;
+  font-weight: 600;
+}
+@media (max-width: 1120px) {
+  .monthly .pilot-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media print {
+  .monthly .pilot-tool,
+  .monthly .pilot-tool[open] {
+    display: none !important;
+  }
+}

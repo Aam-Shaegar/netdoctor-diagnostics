@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { publish } from "./templates.mjs";
+import { pilotPortal } from "./pilot_portal.mjs";
 import { makeLogo } from "./logo.mjs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -193,6 +194,7 @@ try {
   assert.ok(statement.includes('"Вне пилота";"Решено";"4"'));
   await view(1376, 1100);
   await capture("quality");
+  await pilotPortal(page, monthly);
   await view(390, 844);
   await capture("quality-phone");
   await view(1100, 790);

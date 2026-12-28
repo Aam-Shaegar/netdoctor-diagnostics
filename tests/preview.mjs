@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 import { checkClock } from "./preview_clock.mjs";
+import { pilotPortal } from "./pilot_portal.mjs";
 
 const origin = "http://127.0.0.1:8710";
 const browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -173,6 +174,7 @@ try {
   await seen("С приложением");
   await seen("Линий к оплате");
   await take(portal, "quality");
+  await pilotPortal(portal, null, true);
   await logout();
   assert.equal(issues.length, 0);
   console.log(

@@ -69,6 +69,10 @@ def inspect_deployment():
         assert studio.headers["content-disposition"].startswith("attachment;")
         assert studio.headers["content-type"] == "application/octet-stream"
         assert studio.content == Path("dist/studio/NetDoctor.html").read_bytes()
+        pilot = http.get("/portal/Pilot.html").raise_for_status()
+        assert pilot.headers["content-disposition"].startswith("attachment;")
+        assert pilot.headers["content-type"] == "application/octet-stream"
+        assert pilot.content == Path("dist/pilot/NetDoctor.html").read_bytes()
         for internal in ("/metrics", "/health/ready", "/internal/v1/witness"):
             assert http.get(internal).status_code == 404
         for url in (plan.site.alpha, plan.site.beta):

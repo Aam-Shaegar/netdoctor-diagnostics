@@ -32,6 +32,7 @@ jobs:
       - run: python3 -m pip install -r server/requirements.txt
       - run: python3 -m tests.compose_check
       - run: python3 -m tests.planner
+      - run: node tests/pilot_math.mjs && node tests/pilot.mjs
       - run: python3 -m pytest -q tests/test_control.py
       - run: python3 -m control.lab --fault-test
       - run: python3 -m tests.measurements

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Pilot } from "./Pilot";
 import { useCompany } from "../company";
 import { Download, Printer, ReceiptText, ChartColumn } from "lucide-react";
 import { type PageProps, useResource, number, percent } from "./api";
@@ -298,6 +299,13 @@ export function Quality({ api }: PageProps) {
                 : "Суммы в минимальных денежных единицах."}
             </small>
           </section>
+          <Pilot
+            key={data.period}
+            data={data}
+            unit={unit ?? null}
+            lab={lab}
+            busy={task.busy || money.busy || !!money.error}
+          />
         </>
       )}
     </div>
