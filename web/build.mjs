@@ -15,6 +15,7 @@ const mit = notices[0].slice(
 if (!mit.startsWith("Permission is hereby granted"))
   throw Error("Нет текста MIT");
 await studio(notices);
+await studio(notices, "planner", "План установки");
 for (const name of ["desktop", "portal", "install"]) {
   const outdir = "dist/" + name;
   await mkdir(outdir, { recursive: true });

@@ -24,13 +24,17 @@ def inputs() -> argparse.Namespace:
     commands = parser.add_subparsers(dest="action", required=True)
     draft = commands.add_parser("wizard", help="Составить закрытый план без паролей")
     draft.add_argument("--out", type=Path, required=True)
+    validate = commands.add_parser(
+        "check-plan", help="Проверить поля и соответствие плана поставке без сети"
+    )
+    validate.add_argument("--plan", type=Path, required=True)
     build = commands.add_parser(
         "prepare", help="Создать отдельные каталоги пяти серверов без сетевых обращений"
     )
     build.add_argument("--plan", type=Path, required=True)
     build.add_argument("--certificates", type=Path, required=True)
     build.add_argument("--out", type=Path, required=True)
-    for subcommand in (draft, build):
+    for subcommand in (draft, build, validate):
         subcommand.add_argument("--bundle", type=Path, help="Опись автономной серверной поставки")
     build.add_argument(
         "--previous",
@@ -105,6 +109,23 @@ def run() -> None:
     if args.action == "wizard":
         private(args.out, wizard(args.bundle).model_dump_json(indent=2, exclude_none=True).encode())
         print("План записан. Проверьте адреса и идентификаторы образов, затем запустите prepare.")
+        return
+    if args.action == "check-plan":
+        specification = Deployment.load(args.plan)
+        if args.bundle:
+            specification.verify_bundle(args.bundle)
+        elif specification.format == "deployment.offline.v1":
+            raise SetupError("Для автономного плана нужна опись поставки --bundle.")
+        print(
+            json.dumps(
+                {
+                    "plan": "valid",
+                    "environment": specification.environment,
+                    "format": specification.format,
+                    "matched_bundle": args.bundle is not None,
+                }
+            )
+        )
         return
     if args.action in {"prepare", "check"}:
         if args.action == "prepare" and args.bundle:

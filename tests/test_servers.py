@@ -174,7 +174,7 @@ def test_workdir_and_operation_are_explicit(tmp_path, monkeypatch):
         assert command[command.index("--network") + 1] == (
             "none" if action in offline.LOCAL else "bridge"
         )
-        assert ("--bundle" in command) == (action in ("wizard", "prepare"))
+        assert ("--bundle" in command) == (action in ("wizard", "prepare", "check-plan"))
         assert all("docker.sock" not in word for word in command)
     assert offline.parameters(["test-db", "--root", "kit"]) == [
         "test-db",
@@ -225,3 +225,28 @@ def test_docker_config_and_filesystem_identity(monkeypatch):
     monkeypatch.setenv("DOCKER_HOST", "https://docker.example.org")
     with pytest.raises(offline.Invalid):
         offline.local_engine("arm64")
+
+
+def test_version_two_pins_the_offline_planner_and_preserves_v1(tmp_path):
+    source, data = package(tmp_path / "servers")
+    folder = source.parent
+    assert offline.verified(folder, include_images=True) == data
+    page = folder / "plan.html"
+    page.write_text("offline")
+    added = {
+        **data,
+        "format": "servers.v2",
+        "files": {**data["files"], "plan.html": digest("offline")},
+    }
+    source.write_text(json.dumps({**added, "format": "servers.v1"}))
+    with pytest.raises(offline.Invalid):
+        offline.manifest(source)
+    source.write_text(json.dumps(added))
+    assert offline.verified(folder, include_images=True) == added
+    assert offline.references(added) == offline.references(data)
+    page.write_text("unexpected")
+    with pytest.raises(offline.Invalid, match="plan.html"):
+        offline.verified(folder, include_images=True)
+    page.unlink()
+    with pytest.raises(offline.Invalid):
+        offline.verified(folder, include_images=True)

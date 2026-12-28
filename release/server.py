@@ -7,7 +7,17 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from deploy.offline import ARCHES, FILES, TARGETS, Invalid, checksum, inspect_image, tag, verified
+from deploy.offline import (
+    ARCHES,
+    FILES,
+    PLANNER_FILES,
+    TARGETS,
+    Invalid,
+    checksum,
+    inspect_image,
+    tag,
+    verified,
+)
 from deploy.preview.launch import Stop, architecture, engine
 from release.images import save_images
 
@@ -67,7 +77,7 @@ def build_one(root: Path, target: str, machine: str) -> str:
         subprocess.run(["docker", "image", "rm", temporary], check=True, stdout=subprocess.DEVNULL)
 
 
-def pack(output: Path, machine: str) -> None:
+def pack(output: Path, machine: str, *, planner: bool = False) -> None:
     if output.exists() or output.is_symlink() or machine not in ARCHES:
         raise Invalid("Нужны новый путь и архитектура amd64 или arm64.")
     source = Path(__file__).resolve().parents[1]
@@ -77,6 +87,13 @@ def pack(output: Path, machine: str) -> None:
         folder.mkdir(mode=0o700)
         shutil.copyfile(source / "deploy/offline.py", folder / "manage.py")
         shutil.copyfile(source / "docs/operations/offline.md", folder / "README.md")
+        if planner:
+            page = source / "dist/planner/NetDoctor.html"
+            if page.is_symlink() or not page.is_file() or not 1 <= page.stat().st_size <= 1_048_576:
+                raise Invalid(
+                    "Сначала соберите планировщик из исходников через npm ci и npm run build."
+                )
+            shutil.copyfile(page, folder / "plan.html")
         images = {}
         names = []
         for target in TARGETS:
@@ -86,10 +103,12 @@ def pack(output: Path, machine: str) -> None:
             names.append(tag(machine, target, result))
         save_images(names, folder / "images.tar.gz")
         data = {
-            "format": "servers.v1",
+            "format": "servers.v2" if planner else "servers.v1",
             "architecture": machine,
             "images": images,
-            "files": {name: checksum(folder / name) for name in FILES},
+            "files": {
+                name: checksum(folder / name) for name in (PLANNER_FILES if planner else FILES)
+            },
         }
         index = folder / "servers.json"
         index.write_text(json.dumps(data, sort_keys=True, indent=2) + "\n", encoding="utf-8")
@@ -107,10 +126,13 @@ if __name__ == "__main__":
     )
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--arch", choices=ARCHES)
+    parser.add_argument(
+        "--planner", action="store_true", help="Вложить автономный планировщик из dist/planner"
+    )
     args = parser.parse_args()
     try:
         engine()
-        pack(args.out, args.arch or architecture())
+        pack(args.out, args.arch or architecture(), planner=args.planner)
     except (Invalid, Stop) as failure:
         raise SystemExit(str(failure)) from None
     except (OSError, ValueError, subprocess.SubprocessError):

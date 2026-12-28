@@ -11,10 +11,15 @@ function escape(text) {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
 }
-export async function studio(notices) {
+export async function studio(
+  notices,
+  name = "studio",
+  title = "Настройка компании",
+) {
+  const outdir = "dist/" + name;
   const { outputFiles } = await build({
-    entryPoints: ["web/studio/app.tsx"],
-    outdir: "dist/studio",
+    entryPoints: ["web/" + name + "/app.tsx"],
+    outdir,
     bundle: true,
     minify: true,
     write: false,
@@ -46,7 +51,9 @@ export async function studio(notices) {
     '<meta http-equiv="Content-Security-Policy" content="' +
     rules.join("; ") +
     '">' +
-    "<title>NetDoctor · Настройка компании</title><style>" +
+    "<title>NetDoctor · " +
+    escape(title) +
+    "</title><style>" +
     css +
     "</style></head>";
   const content =
@@ -56,6 +63,6 @@ export async function studio(notices) {
     "</pre></details><script>" +
     js +
     "</script></body></html>";
-  await mkdir("dist/studio", { recursive: true });
-  await writeFile("dist/studio/NetDoctor.html", head + content);
+  await mkdir(outdir, { recursive: true });
+  await writeFile(outdir + "/NetDoctor.html", head + content);
 }

@@ -60,9 +60,16 @@ def initialize(folder: Path, base: Path, env: dict):
     assert config["site"] == env["site"]
     config.update(uid=env["uid"], gid=env["gid"])
     source.write_text(json.dumps(config))
+    data = manifest(folder / "servers.json")
+    if data["format"] == "servers.v2":
+        report = json.loads(admin("check-plan", "--plan", "plan.json"))
+        assert (
+            report["plan"] == "valid"
+            and report["matched_bundle"]
+            and report["environment"] == "staging"
+        )
     admin("prepare", "--plan", "plan.json", "--certificates", "materials", "--out", "kit")
     assert '"layout": "valid"' in admin("check", "--root", "kit")
-    data = manifest(folder / "servers.json")
     return {**references(data), "platform": "linux/" + data["architecture"]}
 
 
@@ -110,6 +117,13 @@ def emulated(folder: Path):
 def run(folder: Path):
     data = verified(folder, include_images=True)
     assert data["architecture"] == architecture()
+    if data["format"] == "servers.v2":
+        from tests.planner import run as exercise_planner
+
+        assert (folder / "plan.html").read_bytes() == Path(
+            "dist/planner/NetDoctor.html"
+        ).read_bytes()
+        exercise_planner(folder / "servers.json")
     command(folder, "verify")
     result = command(folder, "load")
     assert "Сверены 4 образа" in result
@@ -137,7 +151,7 @@ def main():
         return
     with tempfile.TemporaryDirectory() as work:
         folder = Path(work) / "servers"
-        pack(folder, architecture())
+        pack(folder, architecture(), planner=True)
         assert not any(file.stat().st_mode & 0o077 for file in folder.iterdir())
         run(folder)
 

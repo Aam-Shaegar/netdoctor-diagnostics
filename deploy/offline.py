@@ -12,12 +12,13 @@ from typing import Any
 
 TARGETS = ("application", "point", "operator", "edge")
 FILES = ("manage.py", "images.tar.gz", "README.md")
+PLANNER_FILES = (*FILES, "plan.html")
 ARCHES = ("amd64", "arm64")
 DIGEST = re.compile("[0-9a-f]{64}")
 NAMES = re.compile(
     "netdoctor-enterprise:(amd64|arm64)-(application|point|operator|edge)-([0-9a-f]{64})"
 )
-LOCAL = ("wizard", "prepare", "check")
+LOCAL = ("wizard", "check-plan", "prepare", "check")
 REMOTE = (
     "database",
     "test-db",
@@ -68,11 +69,12 @@ def manifest(source: Path) -> dict[str, Any]:
     if (
         not isinstance(data, dict)
         or set(data) != {"format", "architecture", "images", "files"}
-        or data["format"] != "servers.v1"
+        or data["format"] not in ("servers.v1", "servers.v2")
         or data["architecture"] not in ARCHES
     ):
         raise error
-    for group, names in (("images", TARGETS), ("files", FILES)):
+    expected = PLANNER_FILES if data["format"] == "servers.v2" else FILES
+    for group, names in (("images", TARGETS), ("files", expected)):
         entries = data[group]
         if (
             not isinstance(entries, dict)
@@ -97,7 +99,7 @@ def references(data: dict[str, Any]) -> dict[str, str]:
 
 def verified(folder: Path, *, include_images: bool) -> dict[str, Any]:
     data = manifest(folder / "servers.json")
-    for name in FILES if include_images else ("manage.py",):
+    for name in data["files"] if include_images else ("manage.py",):
         if checksum(folder / name) != data["files"][name]:
             raise Invalid(f"Контрольная сумма не совпала ({name}). Получите исходную поставку.")
     return data
@@ -219,7 +221,7 @@ def parameters(args: list[str]) -> list[str]:
                 raise Invalid("Укажите относительный путь внутри рабочей папки.")
             value = str(Path("/workspace") / local)
         params.extend((option, value))
-    if args[0] in {"wizard", "prepare"}:
+    if args[0] in {"wizard", "prepare", "check-plan"}:
         params.extend(("--bundle", "/servers.json"))
     return params
 
@@ -280,7 +282,8 @@ def main() -> None:
     folder = Path(__file__).resolve().parent
     try:
         data = verified(folder, include_images=args.action in ("verify", "load"))
-        print("NetDoctor · linux/" + data["architecture"], flush=True)
+        if args.action != "admin":
+            print("NetDoctor · linux/" + data["architecture"], flush=True)
         if args.action == "verify":
             print("Состав и контрольные суммы совпадают с servers.json.")
             return
