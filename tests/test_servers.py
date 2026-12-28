@@ -174,7 +174,9 @@ def test_workdir_and_operation_are_explicit(tmp_path, monkeypatch):
         assert command[command.index("--network") + 1] == (
             "none" if action in offline.LOCAL else "bridge"
         )
-        assert ("--bundle" in command) == (action in ("wizard", "prepare", "check-plan"))
+        assert ("--bundle" in command) == (
+            action in ("wizard", "prepare", "check-plan", "verify-site")
+        )
         assert all("docker.sock" not in word for word in command)
     assert offline.parameters(["test-db", "--root", "kit"]) == [
         "test-db",

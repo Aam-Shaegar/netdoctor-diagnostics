@@ -1,5 +1,7 @@
 import argparse
 import json
+import ssl
+import sys
 from pathlib import Path
 from uuid import UUID
 
@@ -17,6 +19,7 @@ from .layout import check, create
 from .maintenance import reissue, upgrade
 from .operations import OPERATIONS, operate
 from .plan import Deployment, wizard
+from .verification import reference, verify_site
 
 
 def inputs() -> argparse.Namespace:
@@ -87,6 +90,22 @@ def inputs() -> argparse.Namespace:
         "online", help="Проверить публикацию сайта и кворум точек на указанных в плане адресах"
     )
     online.add_argument("--plan", type=Path, required=True)
+    verify = commands.add_parser(
+        "verify-site", help="Сверить установку и публичные файлы с утверждёнными образцами"
+    )
+    verify.add_argument("--plan", type=Path, required=True)
+    verify.add_argument("--bundle", type=Path)
+    verify.add_argument("--setup", type=Path, required=True)
+    verify.add_argument(
+        "--ca-file", type=Path, help="Корневые сертификаты HTTPS для внутренней площадки"
+    )
+    verify.add_argument("--confirm-installation", type=UUID, required=True)
+    scope = verify.add_mutually_exclusive_group(required=True)
+    scope.add_argument(
+        "--services-only", action="store_true", help="Проверить службы без подтверждения поставки"
+    )
+    scope.add_argument("--catalog", type=Path)
+    verify.add_argument("--trust", type=Path)
     return parser.parse_args()
 
 
@@ -110,12 +129,30 @@ def run() -> None:
         private(args.out, wizard(args.bundle).model_dump_json(indent=2, exclude_none=True).encode())
         print("План записан. Проверьте адреса и идентификаторы образов, затем запустите prepare.")
         return
-    if args.action == "check-plan":
+    if args.action in {"check-plan", "verify-site"}:
         specification = Deployment.load(args.plan)
         if args.bundle:
             specification.verify_bundle(args.bundle)
         elif specification.format == "deployment.offline.v1":
             raise SetupError("Для автономного плана нужна опись поставки --bundle.")
+        if args.action == "verify-site":
+            expected = reference(
+                specification,
+                args.confirm_installation,
+                args.setup,
+                services_only=args.services_only,
+                catalog=args.catalog,
+                trust=args.trust,
+            )
+            tls = ssl.create_default_context(cafile=args.ca_file) if args.ca_file else True
+            with httpx.Client(
+                timeout=5, verify=tls, trust_env=False, follow_redirects=False
+            ) as client:
+                verified = verify_site(expected, client)
+            print(json.dumps(verified))
+            if verified["status"] != "matched":
+                raise SystemExit(2)
+            return
         print(
             json.dumps(
                 {
@@ -145,7 +182,10 @@ def run() -> None:
         )
         print(json.dumps({"layout": "valid", "remaining_tls_days": days}))
         if min(days.values()) < 14:
-            print("Срок действия одного из сертификатов меньше двух недель. Запланируйте замену.")
+            print(
+                "Срок действия одного из сертификатов меньше двух недель. Запланируйте замену.",
+                file=sys.stderr,
+            )
         return
     if args.action == "reissue":
         reissue(args.root, args.owner_password_file, args.confirm_org, args.out)
@@ -162,7 +202,8 @@ def run() -> None:
         steps = install(args.root, args.owner_password_file, args.confirm_org)
         print(json.dumps({"applied": steps, "invitation": "first-entry.json"}))
         print(
-            "Схема установлена. Проверьте роли через test-db и передайте приглашение администратору закрытым способом."
+            "Схема установлена. Проверьте роли через test-db и передайте приглашение администратору закрытым способом.",
+            file=sys.stderr,
         )
         return
     if args.action == "test-db":

@@ -25,6 +25,7 @@ REMOTE = (
     "upgrade",
     "reissue",
     "online",
+    "verify-site",
     "overview",
     "fence",
     "suspend",
@@ -37,6 +38,8 @@ PATHS = {
     "--out",
     "--certificates",
     "--catalog",
+    "--setup",
+    "--ca-file",
     "--casebook",
     "--trust",
     "--partner-file",
@@ -198,7 +201,7 @@ def parameters(args: list[str]) -> list[str]:
     while i < len(args):
         option = args[i]
         i += 1
-        if option in {"--apply", "--help"}:
+        if option in {"--apply", "--help", "--services-only"}:
             params.append(option)
             continue
         if option not in PATHS | {"--confirm-org", "--confirm-installation", "--login"} or i >= len(
@@ -221,7 +224,7 @@ def parameters(args: list[str]) -> list[str]:
                 raise Invalid("Укажите относительный путь внутри рабочей папки.")
             value = str(Path("/workspace") / local)
         params.extend((option, value))
-    if args[0] in {"wizard", "prepare", "check-plan"}:
+    if args[0] in {"wizard", "prepare", "check-plan", "verify-site"}:
         params.extend(("--bundle", "/servers.json"))
     return params
 

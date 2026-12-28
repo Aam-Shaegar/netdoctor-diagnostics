@@ -92,7 +92,7 @@ def fixture(root: Path, port=5432):
     return config, materials, root / "kit"
 
 
-def catalog(root: Path, channel="stable"):
+def catalog(root: Path, channel="stable", *, pair=False):
     import json
 
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -118,6 +118,18 @@ def catalog(root: Path, channel="stable"):
             }
         ],
     }
+    if pair:
+        other = b"isolated test content for second platform"
+        filename = "NetDoctor-0.2.0-macos-aarch64.dmg"
+        private(directory / filename, other)
+        document["artifacts"].append(
+            {
+                "file": filename,
+                "target": "macos-aarch64",
+                "size": len(other),
+                "sha256": sha256(other).hexdigest(),
+            }
+        )
     content = json.dumps(document).encode()
     private(directory / "catalog.json", content)
     private(directory / "catalog.sig", key.sign(content))

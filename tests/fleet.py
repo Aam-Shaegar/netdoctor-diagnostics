@@ -11,7 +11,7 @@ from common.files import private
 from deploy.company.layout import create
 from deploy.company.plan import NODES, OBSERVERS, Deployment
 from tests.compose_check import configuration
-from tests.deployment_fixture import fixture
+from tests.deployment_fixture import catalog, fixture
 from tests.images import ensure, images
 
 
@@ -118,8 +118,11 @@ def layout(base: Path, project, subnet, installer=None):
     env.update(uid=uid, gid=gid, east=str(subnet[51]), west=str(subnet[52]))
     source.write_text(json.dumps(env))
     local = installer(base, env) if installer else None
+    proof = base / "expected"
+    proof.mkdir(mode=0o700)
     if not local:
-        create(source, materials, root)
+        publication, trust = catalog(base, pair=True)
+        create(source, materials, root, catalog=publication, trust=trust)
     plan = Deployment.load(source)
     user = f"{uid}:{gid}"
     for label in ("owner", "password"):
@@ -137,6 +140,7 @@ def layout(base: Path, project, subnet, installer=None):
             )
     services["init"]["volumes"] += [
         mount(root, "/kit", True),
+        mount(proof, "/expected", True),
         mount(base / "owner", "/owner"),
         mount(base / "password", "/password"),
     ]
@@ -145,11 +149,24 @@ def layout(base: Path, project, subnet, installer=None):
         services[item]["volumes"].append(authority)
     services["inspect"]["volumes"] += [
         mount(source, "/plan"),
+        mount(proof, "/expected"),
         mount(root / "first-entry.json", "/invite"),
     ]
+    if not local:
+        services["inspect"]["volumes"] += [
+            mount(publication, "/approved"),
+            mount(trust, "/public-key"),
+        ]
+    if local:
+        services["inspect"]["volumes"].append(mount(base / "servers.json", "/manifest"))
     secret_files = {}
     for node in NODES:
-        config = configuration(root / node)
+        flags = (
+            ("-f", "compose.yaml", "-f", "compose.override.yaml", "-f", "compose.publish.yaml")
+            if node == "cabinet" and not local
+            else ()
+        )
+        config = configuration(root / node, *flags)
         for label, spec in config["services"].items():
             public = label == "edge"
             target = "edge" if public else "application" if node == "cabinet" else "point"

@@ -1,5 +1,6 @@
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,6 +29,7 @@ def command(folder, *args, data="", expected=True):
 
 
 def initialize(folder: Path, base: Path, env: dict):
+    shutil.copyfile(folder / "servers.json", base / "servers.json")
     source = base / "plan.json"
     initial = source.read_text()
     answers = "\n".join(
@@ -69,7 +71,7 @@ def initialize(folder: Path, base: Path, env: dict):
             and report["environment"] == "staging"
         )
     admin("prepare", "--plan", "plan.json", "--certificates", "materials", "--out", "kit")
-    assert '"layout": "valid"' in admin("check", "--root", "kit")
+    assert json.loads(admin("check", "--root", "kit"))["layout"] == "valid"
     return {**references(data), "platform": "linux/" + data["architecture"]}
 
 
@@ -99,6 +101,7 @@ def emulated(folder: Path):
     )
 
     def prepare(base, env):
+        shutil.copyfile(folder / "servers.json", base / "servers.json")
         source = base / "plan.json"
         config = {
             **env,

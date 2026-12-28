@@ -1,18 +1,47 @@
 import json
 import ssl
+import subprocess
 import sys
 import time
 from pathlib import Path
+from uuid import UUID
 
 import httpx
 import psycopg
 import pyotp
 
-from common.files import secret
+from common.files import private, secret
 from deploy.company.database import install, ready
 from deploy.company.health import inspect
 from deploy.company.operations import operate
 from deploy.company.plan import Deployment
+from deploy.company.verification import reference, verify_site
+
+PROFILE = {
+    "name": "Тестовый оператор",
+    "initials": "ТО",
+    "palette": "blue",
+    "format": "profile.v1",
+    "phone": "",
+    "hours": "",
+    "greeting": "",
+    "support_url": "",
+    "logo": None,
+}
+SETUP = {
+    "format": "setup.v1",
+    "profile": PROFILE,
+    "unit": None,
+    "terms": {
+        "grant_seconds": 600,
+        "report_days": 14,
+        "minute_minor": 0,
+        "visit_minor": 0,
+        "line_minor": 0,
+        "setup_minor": 0,
+        "monthly_cap": 0,
+    },
+}
 
 
 def initialize():
@@ -42,6 +71,8 @@ def initialize():
     assert ready(root) == {"api": "nd_api", "worker": "nd_delivery"}
     info = operate("overview", root, owner, "north")
     assert info["before"]["state"] == "active" and info["totals"]["enabled_staff"] == 0
+    private(Path("/expected/installation"), info["before"]["installation"].encode())
+    private(Path("/expected/setup.json"), json.dumps(SETUP).encode())
     print("Стенд с TLS и изолированными ролями создан")
 
 
@@ -62,7 +93,8 @@ def inspect_deployment():
                 break
             time.sleep(2)
         assert status["site"] and status["alpha"] and status["beta"], status
-        assert not status["installers"]
+        paired = Path("/approved").is_dir()
+        assert status["installers"] == paired, status
         for page in ("/portal/", "/install/"):
             assert http.get(page).status_code == 200
         studio = http.get("/portal/NetDoctor.html").raise_for_status()
@@ -96,33 +128,67 @@ def inspect_deployment():
             }
             account = http.post("/api/v1/enrollments/activate", json=body).raise_for_status().json()
             assert account["role"] == "admin"
-            data = {
-                "name": "Тестовый оператор",
-                "initials": "ТО",
-                "palette": "blue",
-                "format": "profile.v1",
-                "phone": "",
-                "hours": "",
-                "greeting": "",
-                "support_url": "",
-                "logo": None,
-            }
             http.put(
                 "/api/v1/company",
                 headers={"Authorization": "Bearer " + account["token"]},
-                json={"revision": 0, "profile": data},
+                json={"revision": 0, "profile": PROFILE},
             ).raise_for_status()
         result = inspect(plan, http)
         assert result == {
             "site": True,
             "profile": True,
-            "installers": False,
+            "installers": paired,
             "alpha": True,
             "beta": True,
         }
+        approved = reference(
+            plan,
+            UUID(Path("/expected/installation").read_text()),
+            Path("/expected/setup.json"),
+            services_only=not paired,
+            catalog=Path("/approved") if paired else None,
+            trust=Path("/public-key") if paired else None,
+        )
+        report = verify_site(approved, http)
+        assert report["status"] == "matched", report
+        args = (
+            ["--catalog", "/approved", "--trust", "/public-key"]
+            if paired
+            else ["--bundle", "/manifest", "--services-only"]
+        )
+        response = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "deploy.company",
+                "verify-site",
+                "--plan",
+                "/plan",
+                "--setup",
+                "/expected/setup.json",
+                "--ca-file",
+                "/trust",
+                "--confirm-installation",
+                str(approved.installation),
+                *args,
+            ],
+            text=True,
+            capture_output=True,
+            timeout=40,
+            check=False,
+        )
+        assert response.returncode == 0, (response.returncode, response.stdout[:800])
+        final = json.loads(response.stdout)
+        assert final["checks"] == report["checks"] and final["scope"] == report["scope"]
         print(
             json.dumps(
-                {**result, "operator": True, "tls_hosts": 4, "private_endpoints_hidden": True}
+                {
+                    **result,
+                    "operator": True,
+                    "tls_hosts": 4,
+                    "private_endpoints_hidden": True,
+                    "actual_checks": report,
+                }
             )
         )
 
