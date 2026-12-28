@@ -96,7 +96,7 @@ export async function readKit(file: File): Promise<Kit> {
     edge: ref("edge"),
   };
 }
-function host(value: string) {
+export function host(value: string) {
   const labels = value.split(".");
   const last = labels.at(-1) ?? "";
   return (

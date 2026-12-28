@@ -23,7 +23,7 @@ def examples(path: str):
     ]
 
 
-def headings(page):
+def sections(page):
     found: set[str] = set()
     for i, block in enumerate(page):
         if block.type != "heading_open":
@@ -40,7 +40,11 @@ def headings(page):
             index += 1
             slug = f"{base}-{index}"
         found.add(slug)
-    return found
+        yield i, slug, label
+
+
+def headings(page):
+    return {slug for _, slug, _ in sections(page)}
 
 
 def target(source, reference, tracked, anchors, routes):

@@ -11,11 +11,7 @@ function escape(text) {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
 }
-export async function studio(
-  notices,
-  name = "studio",
-  title = "Настройка компании",
-) {
+export async function page(notices, name, title, payload) {
   const outdir = "dist/" + name;
   const { outputFiles } = await build({
     entryPoints: ["web/" + name + "/app.tsx"],
@@ -43,6 +39,7 @@ export async function studio(
     "form-action 'none'",
     "connect-src 'none'",
     "object-src 'none'",
+    ...(payload ? ["img-src data:"] : []),
   ];
   const head =
     '<!doctype html><html lang="ru"><head><meta charset="utf-8">' +
@@ -56,13 +53,29 @@ export async function studio(
     "</title><style>" +
     css +
     "</style></head>";
+  const data = payload
+    ? '<script id="pages" type="application/json">' +
+      JSON.stringify(payload).replaceAll("<", "\\u003c") +
+      "</script>"
+    : "";
   const content =
     '<body><div id="root"></div><noscript>Для настройки нужен браузер с JavaScript.</noscript>' +
+    data +
     '<details class="credits frame"><summary>Компоненты и уведомления</summary><pre>' +
     escape([...notices, ...external].join("\n")) +
     "</pre></details><script>" +
     js +
     "</script></body></html>";
+  return head + content;
+}
+
+export async function studio(
+  notices,
+  name = "studio",
+  title = "Настройка компании",
+) {
+  const outdir = "dist/" + name;
+  const text = await page(notices, name, title);
   await mkdir(outdir, { recursive: true });
-  await writeFile(outdir + "/NetDoctor.html", head + content);
+  await writeFile(outdir + "/NetDoctor.html", text);
 }

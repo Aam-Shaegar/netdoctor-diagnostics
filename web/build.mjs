@@ -1,14 +1,7 @@
 import { build } from "esbuild";
 import { studio } from "./studio/build.mjs";
+import { notices } from "./notices.mjs";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
-const notices = await Promise.all(
-  ["react", "react-dom", "scheduler", "lucide-react"].map(
-    async (name) =>
-      name +
-      "\n" +
-      (await readFile("node_modules/" + name + "/LICENSE", "utf8")),
-  ),
-);
 const mit = notices[0].slice(
   notices[0].indexOf("Permission is hereby granted"),
 );

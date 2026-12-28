@@ -1,3 +1,4 @@
+import argparse
 import json
 import os
 import subprocess
@@ -32,9 +33,13 @@ def scenario(target: Path, model: Path) -> dict[str, object]:
         control("install", public, model)
         report = evaluate("replay")
         session = report["session"]["id"]
-        assert (
-            report["predictions"][-1]["version"] == version and report["predictions"][-1]["shadow"]
-        )
+        predictions = report["predictions"]
+        if not predictions or predictions[-1].get("version") != version:
+            raise RuntimeError(
+                "Теневое решение не получено. Проверьте срок комплекта и "
+                "ND_MODEL_PUBLIC_KEY при сборке выбранного клиента."
+            )
+        assert predictions[-1]["shadow"]
         assert report["summary"]["refined"]["model"] is None
         assert report == evaluate("open", id=session) and len(audit(version)) == 1
         control("disable-recommendations")
@@ -70,8 +75,17 @@ def scenario(target: Path, model: Path) -> dict[str, object]:
 
 
 if __name__ == "__main__":
-    result = scenario(
-        Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "release",
-        Path(os.environ["ND_MODEL_BUNDLE"]),
-    )
+    parser = argparse.ArgumentParser(description="Проверка решений клиента на примере E8")
+    parser.add_argument("--profile", choices=("debug", "release"), default="release")
+    parser.add_argument("--bundle", type=Path, default=os.getenv("ND_MODEL_BUNDLE"))
+    args = parser.parse_args()
+    if not args.bundle:
+        parser.error("Укажите комплект модели через --bundle или ND_MODEL_BUNDLE")
+    directory = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / args.profile
+    try:
+        result = scenario(directory, args.bundle)
+    except FileNotFoundError:
+        parser.error("Проверьте выбранное окружение сборки и файлы модели")
+    except RuntimeError as error:
+        parser.error(str(error))
     print(json.dumps(result, indent=2))
