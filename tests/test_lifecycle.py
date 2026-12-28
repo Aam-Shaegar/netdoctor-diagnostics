@@ -78,6 +78,26 @@ async def test_fence_resume_and_disabled_tenant_do_not_restore_old_access(api):
         access(api.dsn, "north", "resume")
 
 
+async def test_suspended_service_still_honors_the_original_erasure_key(api):
+    agent = await api.login()
+    case = await api.case(agent)
+    body = await api.report(agent, case, True)
+    receipt = (await api.send(body)).raise_for_status().json()
+    path = "reports/" + receipt["id"]
+    key = {"Authorization": "Bearer " + body["revoke_key"]}
+    access(api.dsn, "north", "suspend")
+    assert (await api.http.get("cases/" + case, headers=agent)).status_code == 401
+    assert (await api.http.delete(path, headers=agent)).status_code == 404
+    assert api.query("SELECT count(*) FROM report_bodies") == [(1,)]
+    for _ in range(2):
+        assert (await api.http.delete(path, headers=key)).status_code == 204
+    assert api.query("SELECT count(*) FROM report_bodies") == [(0,)]
+    access(api.dsn, "north", "resume")
+    assert (await api.send(body)).status_code == 410
+    current = await api.login()
+    assert (await api.http.get("cases/" + case, headers=current)).json()["reports"] == []
+
+
 async def test_export_is_scoped_and_retirement_keeps_only_financial_totals_and_audit(api, tmp_path):
     with psycopg.connect(api.dsn) as conn:
         conn.execute(

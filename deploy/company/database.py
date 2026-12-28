@@ -123,17 +123,19 @@ def owner_dsn(root: Path, plan: Deployment, owner_file: Path, confirm: str) -> s
     )
 
 
-def verify_owner(conn: psycopg.Connection, plan: Deployment) -> None:
+def verify_owner(conn: psycopg.Connection, plan: Deployment, *, provision: bool = False) -> None:
     channel(conn, plan.database.owner, plan)
     entry = conn.execute(
-        "SELECT rolcreaterole AND NOT (rolsuper OR rolreplication OR rolbypassrls) AND d.datdba=r.oid FROM pg_roles r JOIN pg_database d ON d.datname=current_database() WHERE r.rolname=current_user"
+        "SELECT NOT (rolsuper OR rolreplication OR rolbypassrls) AND d.datdba=r.oid,rolcreaterole FROM pg_roles r JOIN pg_database d ON d.datname=current_database() WHERE r.rolname=current_user"
     ).fetchone()
-    if entry != (True,):
-        raise SetupError("Нужен владелец выделенной БД с CREATEROLE без суперправ")
+    if not entry or not entry[0]:
+        raise SetupError("Нужен владелец выделенной БД без суперправ, репликации и обхода RLS")
+    if provision and not entry[1]:
+        raise SetupError("Для первичной установки владельцу БД требуется CREATEROLE")
 
 
 def fresh(conn: psycopg.Connection, plan: Deployment) -> None:
-    verify_owner(conn, plan)
+    verify_owner(conn, plan, provision=True)
     if conn.execute(
         "SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace UNION ALL SELECT 1 FROM pg_proc WHERE pronamespace='public'::regnamespace LIMIT 1"
     ).fetchone():

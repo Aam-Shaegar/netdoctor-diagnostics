@@ -68,7 +68,11 @@ def initialize():
             )
         )
         conn.execute("CREATE DATABASE netdoctor OWNER nd_owner")
-    assert install(root, owner, "north")
+        assert install(root, owner, "north")
+        conn.execute("ALTER ROLE nd_owner NOCREATEROLE")
+        assert conn.execute(
+            "SELECT rolcreaterole FROM pg_roles WHERE rolname='nd_owner'"
+        ).fetchone() == (False,)
     assert ready(root) == {"api": "nd_api", "worker": "nd_delivery"}
     info = operate("overview", root, owner, "north")
     assert info["before"]["state"] == "active" and info["totals"]["enabled_staff"] == 0
@@ -86,7 +90,7 @@ def initialize():
         assert not target.stat().st_mode & 0o077 and len(target.read_bytes()) > 0
     private(Path("/expected/installation"), info["before"]["installation"].encode())
     private(Path("/expected/setup.json"), json.dumps(SETUP).encode())
-    print("Стенд с TLS и изолированными ролями создан")
+    print("Стенд с TLS и изолированными ролями создан. Проверены обзор и права без CREATEROLE.")
 
 
 def inspect_deployment():

@@ -12,8 +12,10 @@ from unittest.mock import patch
 import httpx
 import psycopg
 import pyotp
+import pytest
 
 from common.files import private
+from deploy.company import SetupError
 from deploy.company.database import install, ready
 from deploy.company.layout import create
 from deploy.localdb import invoke
@@ -35,13 +37,28 @@ def provision(base, env, password):
     ) as db:
         secret = db.pgconn.encrypt_password(password, b"nd_owner", b"scram-sha-256").decode()
         db.execute(
-            psycopg.sql.SQL("CREATE ROLE nd_owner CREATEROLE LOGIN PASSWORD {}").format(
+            psycopg.sql.SQL("CREATE ROLE nd_owner NOCREATEROLE LOGIN PASSWORD {}").format(
                 psycopg.sql.Literal(secret)
             )
         )
         db.execute("CREATE DATABASE netdoctor OWNER nd_owner")
         db.execute("CREATE DATABASE netdoctor_legacy OWNER nd_owner")
     private(base / "owner-password", password)
+
+
+def role_creation(base, env, allowed):
+    assert Path(env["PGHOST"]) == base
+    with (
+        patch.dict(os.environ, {"PGHOST": str(base), "PGPORT": env["PGPORT"]}, clear=True),
+        psycopg.connect(dbname="postgres", autocommit=True) as db,
+    ):
+        if allowed:
+            db.execute("ALTER ROLE nd_owner CREATEROLE")
+        else:
+            db.execute("ALTER ROLE nd_owner NOCREATEROLE")
+        assert db.execute(
+            "SELECT rolcreaterole FROM pg_roles WHERE rolname='nd_owner'"
+        ).fetchone() == (allowed,)
 
 
 def configure(root, env):
@@ -120,6 +137,10 @@ def run(base, env, port, config, materials, root):
         else:
             raise AssertionError("Смена компании прошла без подтверждения")
         assert not (root / "first-entry.json").exists()
+        with pytest.raises(SetupError, match="CREATEROLE"):
+            install(root, base / "owner-password", "north")
+        assert not (root / "first-entry.json").exists()
+        role_creation(base, env, True)
         applied = install(root, base / "owner-password", "north")
         assert applied[-1].endswith(".sql")
         assert ready(root) == {"api": "nd_api", "worker": "nd_delivery"}
@@ -149,6 +170,8 @@ def run(base, env, port, config, materials, root):
             pass
         else:
             raise AssertionError("Принят сертификат чужого домена")
+        role_creation(base, env, False)
+        assert ready(root) == {"api": "nd_api", "worker": "nd_delivery"}
         key_checks(root)
         configure(root, env)
         historical(config, materials, root)
@@ -158,6 +181,7 @@ def run(base, env, port, config, materials, root):
                 {
                     "postgreSQL_TLS": True,
                     "wrong_host_rejected": True,
+                    "createrole_only_for_provisioning": True,
                     "migrations": len(applied),
                     "service_accounts": 2,
                     "repeat_rejected": True,
