@@ -2,6 +2,7 @@ import json
 import ssl
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from uuid import UUID
@@ -71,6 +72,18 @@ def initialize():
     assert ready(root) == {"api": "nd_api", "worker": "nd_delivery"}
     info = operate("overview", root, owner, "north")
     assert info["before"]["state"] == "active" and info["totals"]["enabled_staff"] == 0
+    with tempfile.TemporaryDirectory(dir="/expected") as folder:
+        target = Path(folder) / "rights.ndp"
+        proof = operate(
+            "export-privacy",
+            root,
+            owner,
+            "north",
+            out=target,
+            installation=UUID(info["before"]["installation"]),
+        )["privacy"]
+        assert proof["receipts"] == 0 and proof["format"] == "privacy.v1"
+        assert not target.stat().st_mode & 0o077 and len(target.read_bytes()) > 0
     private(Path("/expected/installation"), info["before"]["installation"].encode())
     private(Path("/expected/setup.json"), json.dumps(SETUP).encode())
     print("Стенд с TLS и изолированными ролями создан")

@@ -10,6 +10,7 @@ import psycopg
 import pytest
 from psycopg.conninfo import make_conninfo
 
+from deploy.company.privacy import Scope, reconcile, snapshot
 from deploy.localdb import cluster, invoke
 from server.app import create
 from server.database import Database, migrate
@@ -139,15 +140,24 @@ def create_receipts(env, api, config):
     return case, payload, receipt
 
 
-def verify(env, api, config, state, database=SOURCE):
+def verify(env, api, config, state, database=SOURCE, *, late_erasure=False):
     case, payload, receipt = state
     assert not migrate(connection(env, database))
-    assert access(connection(env, database), "north", "fence")["sessions"] > 0
+    if not late_erasure:
+        assert access(connection(env, database), "north", "fence")["sessions"] > 0
     with portal(env, api, config, database) as http:
-        assert deliver(http, payload) == receipt
         reports = http.get("cases/" + case).raise_for_status().json()["reports"]
-        assert len(reports) == 1 and reports[0]["id"] == receipt["id"]
-        assert reports[0]["summary"] == payload["summary"]
+        if late_erasure:
+            rejected = http.post(
+                "reports",
+                json=payload,
+                headers={"Idempotency-Key": payload["key"], "X-ND-Client": "0.1.0"},
+            )
+            assert rejected.status_code == 410 and not reports
+        else:
+            assert deliver(http, payload) == receipt
+            assert len(reports) == 1 and reports[0]["id"] == receipt["id"]
+            assert reports[0]["summary"] == payload["summary"]
         other = http.post("sessions", json=api.credentials(org="south")).raise_for_status().json()
         hidden = http.get("cases/" + case, headers={"Authorization": "Bearer " + other["token"]})
         assert hidden.status_code == 404
@@ -156,34 +166,75 @@ def verify(env, api, config, state, database=SOURCE):
             ("cases", 1),
             ("receipts", 2),
             ("active_lines", 1),
-            ("report_bodies", 1),
+            ("report_bodies", 0 if late_erasure else 1),
             ("label_evidence", 0),
             ("dispatch", 3),
         ):
             assert db.execute(f"SELECT count(*) FROM {name}").fetchone()[0] == count
-        assert (
-            db.execute("SELECT count(*) FROM receipts WHERE erased_at IS NOT NULL").fetchone()[0]
-            == 1
+        assert db.execute("SELECT count(*) FROM receipts WHERE erased_at IS NOT NULL").fetchone()[
+            0
+        ] == (2 if late_erasure else 1)
+
+
+def after_cut(env, api, config, state, rights):
+    _, payload, receipt = state
+    with portal(env, api, config) as http:
+        removed = http.delete(
+            "reports/" + receipt["id"], headers={"Authorization": "Bearer " + payload["revoke_key"]}
         )
+        assert removed.status_code == 204
+    with psycopg.connect(connection(env)) as db:
+        db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        ref = Scope(
+            db.execute("SELECT id FROM organizations WHERE slug='north'").fetchone()[0],
+            "north",
+            "staging",
+            api.vault,
+        )
+        digest = snapshot(db, ref, rights)["sha256"]
+    return ref, rights, digest
 
 
-def checkpoint(dsn, archive):
+def reapply(env, reference):
+    dsn = connection(env)
+    assert access(dsn, "north", "suspend")["sessions"] > 0
+
+    def check(apply):
+        with psycopg.connect(dsn) as db:
+            return reconcile(db, *reference, apply=apply)["changes"]
+
+    plan = check(False)
+    assert plan["erase"] == plan["revoke"] == 1 and plan["unresolved"] == 0
+    assert check(True) == plan and check(False)["erase"] == 0
+    with psycopg.connect(dsn) as db:
+        assert db.execute(
+            "SELECT enabled,integration FROM organizations WHERE slug='north'"
+        ).fetchone() == (False, False)
+        assert not db.execute("SELECT receipt_id FROM report_bodies").fetchall()
+        assert not db.execute("SELECT receipt_id FROM observations").fetchall()
+    access(dsn, "north", "resume")
+    with psycopg.connect(dsn) as db:
+        db.execute("UPDATE organizations SET integration=true WHERE slug='north'")
+
+
+def checkpoint(dsn, archive, later):
     with psycopg.connect(dsn, autocommit=True) as db:
         wal = db.execute(
             "SELECT pg_walfile_name(pg_create_restore_point('nd_test_cut'))"
         ).fetchone()[0]
+        reference = later()
         db.execute("UPDATE organizations SET enabled=false WHERE slug='north'")
         db.execute("SELECT pg_switch_wal()")
         for _ in range(200):
             if (archive / wal).is_file() and db.execute(
                 "SELECT last_archived_wal >= %s FROM pg_stat_archiver", (wal,)
             ).fetchone()[0]:
-                return
+                return reference
             time.sleep(0.1)
     raise RuntimeError("Не получен сегмент WAL с контрольной точкой")
 
 
-def recover(root, cold, archive, api, config, target, state):
+def recover(root, cold, archive, api, config, target, state, reference):
     started = time.monotonic()
     (cold / "recovery.signal").touch()
     with (cold / "postgresql.auto.conf").open("a") as out:
@@ -201,7 +252,8 @@ def recover(root, cold, archive, api, config, target, state):
             else:
                 raise RuntimeError("Восстановленная база не перешла в режим записи")
             assert db.execute("SELECT enabled FROM organizations WHERE slug='north'").fetchone()[0]
-        verify(env, api, config, state)
+        reapply(env, reference)
+        verify(env, api, config, state, late_erasure=True)
         elapsed = time.monotonic() - started
         events = target.events()
         target.missing(events[-1]["id"])
@@ -267,8 +319,10 @@ def drill(root):
             install_groups(connection(env, LOGICAL))
             verify(env, api, config, state, LOGICAL)
             logical = round(time.monotonic() - started, 3)
-            checkpoint(dsn, archive)
-        result = recover(root, cold, archive, api, config, target, state)
+            reference = checkpoint(
+                dsn, archive, lambda: after_cut(env, api, config, state, root / "rights.ndp")
+            )
+        result = recover(root, cold, archive, api, config, target, state, reference)
     return {
         **result,
         "logical_to_verified_seconds": logical,
@@ -276,7 +330,9 @@ def drill(root):
         "verified_base": True,
         "non_owner_roles": 2,
         "receipts": 2,
-        "erased": 1,
+        "erased": 2,
+        "late_erasure_reapplied": True,
+        "replay_after_erasure": 410,
         "active_lines": 1,
         "duplicate_charges": 0,
         "cross_tenant_read": False,

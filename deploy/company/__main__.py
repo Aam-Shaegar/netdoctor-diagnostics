@@ -76,13 +76,16 @@ def inputs() -> argparse.Namespace:
         cmd.add_argument("--confirm-org", required=True)
         if name != "overview":
             cmd.add_argument("--confirm-installation", type=UUID, required=True)
-        if name in {"export", "renew-staff"}:
+        if name in {"export", "export-privacy", "renew-staff"}:
             cmd.add_argument("--out", type=Path, required=True)
         if name == "renew-staff":
             cmd.add_argument("--login", required=True)
+        if name == "restore-privacy":
+            cmd.add_argument("--privacy-file", type=Path, required=True)
+            cmd.add_argument("--sha256", required=True, help="Сумма из доверенного журнала снимков")
         if name == "retire":
             cmd.add_argument("--casebook", type=Path, required=True)
-        if name not in ("overview", "export"):
+        if name not in ("overview", "export", "export-privacy"):
             cmd.add_argument(
                 "--apply", action="store_true", help="Выполнить операцию после проверки"
             )
@@ -121,6 +124,8 @@ def run() -> None:
             login=getattr(args, "login", None),
             out=getattr(args, "out", None),
             casebook=getattr(args, "casebook", None),
+            privacy_file=getattr(args, "privacy_file", None),
+            sha256=getattr(args, "sha256", None),
             apply=getattr(args, "apply", False),
         )
         print(json.dumps(result, ensure_ascii=False))

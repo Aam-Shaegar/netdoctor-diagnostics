@@ -31,6 +31,8 @@ REMOTE = (
     "suspend",
     "resume",
     "export",
+    "export-privacy",
+    "restore-privacy",
     "renew-staff",
     "retire",
 )
@@ -41,6 +43,7 @@ PATHS = {
     "--setup",
     "--ca-file",
     "--casebook",
+    "--privacy-file",
     "--trust",
     "--partner-file",
     "--previous",
@@ -204,15 +207,21 @@ def parameters(args: list[str]) -> list[str]:
         if option in {"--apply", "--help", "--services-only"}:
             params.append(option)
             continue
-        if option not in PATHS | {"--confirm-org", "--confirm-installation", "--login"} or i >= len(
-            args
-        ):
+        if option not in PATHS | {
+            "--confirm-org",
+            "--confirm-installation",
+            "--login",
+            "--sha256",
+        } or i >= len(args):
             raise Invalid(
                 "Проверьте параметры мастера. Для путей нужны значения относительно рабочего каталога."
             )
         value = args[i]
         i += 1
-        if option == "--confirm-installation":
+        if option == "--sha256":
+            if not DIGEST.fullmatch(value):
+                raise Invalid("Проверьте контрольную сумму из доверенного журнала снимков.")
+        elif option == "--confirm-installation":
             if not re.fullmatch("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", value):
                 raise Invalid("Сверьте идентификатор установки.")
         elif option in {"--confirm-org", "--login"}:

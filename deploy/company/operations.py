@@ -15,11 +15,14 @@ from . import SetupError
 from .database import matches, owner_dsn, pending, verify_owner
 from .layout import check
 from .plan import Deployment
+from .privacy import Scope, reconcile, snapshot
 
 OPERATIONS = {
     "overview": "Состояние установки и объём данных",
     "renew-staff": "Заменить оба фактора доступа действующего сотрудника",
     "export": "Выгрузить обращения и расчёты одной установки",
+    "export-privacy": "Сохранить зашифрованный снимок прав на отчёты",
+    "restore-privacy": "Сверить права и применить ограничения после восстановления",
     "fence": "Закрыть старые доступы после восстановления",
     "suspend": "Приостановить обслуживание и обмен",
     "resume": "Возобновить обслуживание без включения обмена",
@@ -50,7 +53,7 @@ def identify(conn: psycopg.Connection, root: Path, plan: Deployment, action: str
     verify_owner(conn, plan)
     if pending(conn):
         raise SetupError("Сначала проверьте версию схемы установки")
-    if action in ("overview", "export"):
+    if action in ("overview", "export", "export-privacy"):
         query = "SELECT id,slug,enabled,retired_at,key_binding,revision FROM organizations"
     else:
         query = (
@@ -80,6 +83,8 @@ def totals(conn: psycopg.Connection, account: Account) -> dict[str, Any]:
             "(SELECT count(*) FROM dispatch WHERE org=o.id AND delivered_at IS NULL) AS pending_delivery,"
             "(SELECT count(*) FROM receipts WHERE org=o.id) AS receipts,"
             "(SELECT count(*) FROM retired_periods WHERE org=o.id) AS closed_periods,"
+            "(SELECT max(at)::text FROM audit_events WHERE org=o.id AND kind='privacy.exported') AS privacy_exported_at,"
+            "(SELECT max(at)::text FROM audit_events WHERE org=o.id AND kind='privacy.reconciled') AS privacy_reconciled_at,"
             "o.integration FROM organizations o WHERE o.id=%s",
             (account.installation,),
         ).fetchone()
@@ -113,10 +118,12 @@ def operate(
     out: Path | None = None,
     login: str | None = None,
     casebook: Path | None = None,
+    privacy_file: Path | None = None,
+    sha256: str | None = None,
 ) -> dict[str, Any]:
     if action not in OPERATIONS:
         raise SetupError("Нет такой операции обслуживания")
-    if action in ("export", "renew-staff"):
+    if action in ("export", "export-privacy", "renew-staff"):
         if not out or out.resolve().is_relative_to(root.resolve()):
             raise SetupError(
                 "Сохраните результат в отдельной закрытой папке вне комплекта площадок"
@@ -127,14 +134,14 @@ def operate(
     plan = Deployment.load(root / "plan.json")
     dsn = owner_dsn(root, plan, owner_file, confirm)
     with psycopg.connect(dsn) as conn:
-        if action in ("overview", "export"):
+        if action in ("overview", "export", "export-privacy"):
             conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
         if action == "overview":
             conn.execute("SET TRANSACTION READ ONLY")
         conn.execute("SET LOCAL lock_timeout='5s'")
         conn.execute("SET LOCAL statement_timeout='5min'")
         conn.execute("SET LOCAL TIME ZONE 'UTC'")
-        if action not in ("overview", "export"):
+        if action not in ("overview", "export", "export-privacy"):
             conn.execute("SELECT pg_advisory_xact_lock(820714)")
         account = identify(conn, root, plan, action)
         if action != "overview" and installation != account.installation:
@@ -150,7 +157,19 @@ def operate(
             raise SetupError(
                 "После завершения обслуживания доступна только проверка и выгрузка агрегатов"
             )
-        if action == "renew-staff" and out:
+        if action in ("export-privacy", "restore-privacy"):
+            key = secret(root / "cabinet" / "secrets" / "vault")
+            scope = Scope(account.installation, confirm, plan.environment, Vault(key))
+            if action == "export-privacy" and out:
+                return {**result, "privacy": snapshot(conn, scope, out)}
+            if (
+                not privacy_file
+                or not sha256
+                or privacy_file.resolve().is_relative_to(root.resolve())
+            ):
+                raise SetupError("Нужны файл прав вне комплекта и его исходная контрольная сумма")
+            result["privacy"] = reconcile(conn, scope, privacy_file, sha256, apply=apply)
+        elif action == "renew-staff" and out:
             if not login or account.state != "active":
                 raise SetupError("Выберите действующего сотрудника активной организации")
             row = conn.execute(

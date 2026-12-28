@@ -140,6 +140,15 @@ def test_no_overwrite_on_collision_or_incomplete_import(tmp_path, monkeypatch):
 
 
 def test_workdir_and_operation_are_explicit(tmp_path, monkeypatch):
+    hashed = digest("fixture")
+    assert offline.parameters(
+        ["restore-privacy", "--privacy-file", "recovery/rights.ndp", "--sha256", hashed]
+    ) == ["restore-privacy", "--privacy-file", "/workspace/recovery/rights.ndp", "--sha256", hashed]
+    assert offline.parameters(["export-privacy", "--out", "snapshot"]) == [
+        "export-privacy",
+        "--out",
+        "/workspace/snapshot",
+    ]
     for arguments in (
         [],
         ["run"],
@@ -148,6 +157,9 @@ def test_workdir_and_operation_are_explicit(tmp_path, monkeypatch):
         ["check", "--root"],
         ["wizard", "--bundle", "custom"],
         ["online", "--env", "test"],
+        ["restore-privacy", "--sha256", "abc"],
+        ["restore-privacy", "--privacy-file", "../wrong"],
+        ["export-privacy", "--out", "/outside"],
     ):
         with pytest.raises(offline.Invalid):
             offline.parameters(arguments)

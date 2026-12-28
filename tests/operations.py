@@ -124,13 +124,26 @@ def close(root):
             "SELECT org,id,%s,1,'created',now(),now() FROM cases",
             (uuid4(),),
         )
+    proof = base / "permissions.ndp"
+    claim = ("--confirm-installation", str(org))
+    info = owner(root, "export-privacy", *claim, "--out", proof)["privacy"]
+    assert info["receipts"] == 0 and proof.stat().st_mode & 0o077 == 0
+    with pytest.raises(SetupError, match="приостановите"):
+        call("restore-privacy", privacy_file=proof, sha256=info["sha256"], apply=True)
     assert call("suspend")["mode"] == "preview"
     active = base / "before.jsonl"
     assert call("export", out=active)["counts"]["cases"] == 1
     with pytest.raises(SetupError):
         call("retire", casebook=active, apply=True)
     assert call("suspend", apply=True)["after"]["state"] == "suspended"
-    assert call("overview")["totals"]["pending_delivery"] == 1
+    options = (*claim, "--privacy-file", proof, "--sha256", info["sha256"])
+    preview = owner(root, "restore-privacy", *options)
+    assert preview["mode"] == "preview" and preview["privacy"]["changes"]["unresolved"] == 0
+    outcome = owner(root, "restore-privacy", *options, "--apply")
+    assert outcome["mode"] == "applied" and outcome["after"]["state"] == "suspended"
+    totals = call("overview")["totals"]
+    assert totals["pending_delivery"] == 1
+    assert totals["privacy_exported_at"] and totals["privacy_reconciled_at"]
     with pytest.raises(SetupError, match="очереди"):
         call("retire", casebook=active, apply=True)
     assert call("resume", apply=True)["after"]["state"] == "active"
