@@ -207,6 +207,8 @@ def measure(
             "wall_seconds": round(elapsed, 3),
             "cpu_seconds": round(cpu, 4),
             "cpu_scope": scope,
+            "render_suspends": observed.get("render_suspends"),
+            "render_restores": observed.get("render_restores"),
             **details,
             "cpu_percent_of_one_core": round(100 * cpu / elapsed, 5),
             "http_bytes_both_directions": sum(c.total for c in counters),

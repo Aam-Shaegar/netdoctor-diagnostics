@@ -32,6 +32,7 @@ pub struct Desktop {
     active: Option<Recorder>,
     last: Option<Uuid>,
     problem: Option<String>,
+    revision: u32,
     due_ms: u64,
     maintenance_ms: u64,
 }
@@ -91,6 +92,7 @@ impl Desktop {
             active: None,
             last: None,
             problem: (recovered > 0).then(|| "Прерванная запись сохранена в истории".to_owned()),
+            revision: 1,
             due_ms: 0,
             maintenance_ms: 0,
         })
@@ -164,6 +166,7 @@ impl Desktop {
             return Ok(());
         }
         self.due_ms = now + recorder.period();
+        self.revision = self.revision.wrapping_add(1);
         match recorder.observe(&self.clock, &mut self.interface, &mut self.probes) {
             Err(error @ (Fault::Limit | Fault::Intervals)) => {
                 self.problem = Some(error.to_string());
@@ -176,6 +179,7 @@ impl Desktop {
 
     pub fn tick(&mut self) -> u64 {
         if let Err(error) = self.measure() {
+            self.revision = self.revision.wrapping_add(1);
             self.problem = Some(error.to_string());
             if let Some(record) = &mut self.active
                 && !record.paused
@@ -194,6 +198,7 @@ impl Desktop {
                 .and_then(|_| self.db.expire(utc))
                 .and_then(|_| self.sweep(utc))
             {
+                self.revision = self.revision.wrapping_add(1);
                 self.problem = Some(error.to_string());
             }
         }
@@ -206,11 +211,31 @@ impl Desktop {
             self.problem = Some(error.to_string());
             self.retry_ms = Some(utc.saturating_add(60 * SECOND));
         }
-        if self.active.is_some() {
+        if self.active.as_ref().is_some_and(|r| !r.paused) {
             self.due_ms.saturating_sub(now).clamp(200, 1_000)
         } else {
             1_000
         }
+    }
+
+    pub fn finished_session(&self) -> Result<Option<Uuid>> {
+        if self.problem.is_some() {
+            return Err(Fault::Unavailable);
+        }
+        if self.active.is_some() {
+            return Ok(None);
+        }
+        self.last.map(Some).ok_or(Fault::NotFound)
+    }
+
+    fn watch(&self, session: Uuid, revision: u32) -> Value {
+        if let Some(record) = &self.active
+            && record.session.id == session
+            && self.revision == revision
+        {
+            return json!({"revision":revision,"elapsed_ms":record.elapsed(&self.clock)});
+        }
+        self.state()
     }
 
     fn state(&self) -> Value {
@@ -224,7 +249,7 @@ impl Desktop {
                 "load": r.load,
             })
         });
-        json!({"lab":self.probes.local_only(),"active":active,"last":self.last,"problem":self.problem,
+        json!({"revision":self.revision,"lab":self.probes.local_only(),"active":active,"last":self.last,"problem":self.problem,
             "company":self.companies.current().map(|c|c.identity()),"directory_error": self.directory_error,"fixed":Probes::fixed(),"version":env!("CARGO_PKG_VERSION")})
     }
 
@@ -285,6 +310,7 @@ impl Desktop {
         }
         match input {
             Request::State => return Ok(self.state()),
+            Request::Watch { session, revision } => return Ok(self.watch(session, revision)),
             Request::Companies => return Ok(json!(self.companies)),
             Request::InspectCompany { address } => return self.inspect_company(&address),
             Request::ConnectCompany { proposal } => self.connect_company(proposal)?,
@@ -420,6 +446,42 @@ impl Desktop {
                 self.active = Some(record);
             }
         }
+        self.revision = self.revision.wrapping_add(1);
         Ok(self.state())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn timer_reply_is_independent_of_sample_count() {
+        let home = tempdir().unwrap();
+        let mut desktop = Desktop::portable(home.path()).unwrap();
+        let settings = BeginSession {
+            symptom: Symptom::Call,
+            background: false,
+            duration_secs: 600,
+            budget_kb: 5000,
+            radio: false,
+            gateway: false,
+        };
+        desktop.execute(Request::Begin { settings }).unwrap();
+        let example = replay_e8(desktop.clock.utc_ms()).unwrap();
+        let session = example.id;
+        let count = example
+            .intervals
+            .iter()
+            .map(|s| s.samples.len())
+            .sum::<usize>();
+        desktop.active.as_mut().unwrap().session = example;
+        let full = serde_json::to_vec(&desktop.state()).unwrap().len();
+        let brief = serde_json::to_vec(&desktop.watch(session, desktop.revision))
+            .unwrap()
+            .len();
+        assert!(brief < 60 && full > brief * 100);
+        println!("samples={count} state_bytes={full} timer_bytes={brief}");
     }
 }

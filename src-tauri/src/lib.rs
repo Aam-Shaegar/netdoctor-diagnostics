@@ -1,3 +1,5 @@
+#[cfg(windows)]
+pub mod background;
 pub mod commands;
 mod setup;
 use netdoctor::adapters::profile::Profile;
@@ -21,6 +23,8 @@ pub fn attach(
         std::process::exit(0)
     }
     app.manage(profile);
+    #[cfg(windows)]
+    app.manage(Arc::new(background::Renderer::default()));
     let client = Arc::new(Mutex::new(setup::initialize(path)?));
     let timer = Arc::downgrade(&client);
     app.manage(client);

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { ChevronDown, Flag } from "lucide-react";
 import {
   channels,
@@ -15,7 +15,7 @@ const dashes = ["", "8 3", "2 3", "10 3 2 3", "5 2 2 2"];
 const latency = (p: Probe) =>
   typeof p === "object" && "hit" in p ? p.hit : null;
 
-export function Timeline({
+export const Timeline = memo(function Timeline({
   spans,
   live = false,
 }: {
@@ -330,4 +330,4 @@ export function Timeline({
       )}
     </section>
   );
-}
+});

@@ -98,7 +98,12 @@ export type Proposal = {
   company: Company;
   compatible: boolean;
 };
+export interface Progress {
+  revision: number;
+  elapsed_ms: number;
+}
 export interface State {
+  revision: number;
   company: {
     name: string;
     initials: string;
@@ -185,6 +190,7 @@ export interface Preview {
   grant_seconds: number;
 }
 export type Command =
+  | { op: "watch"; revision: number; session: string }
   | { op: "companies" }
   | { op: "inspect_company"; address: string }
   | { op: "connect_company"; proposal: string }

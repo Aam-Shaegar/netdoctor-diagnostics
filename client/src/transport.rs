@@ -7,6 +7,10 @@ use uuid::Uuid;
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
     State,
+    Watch {
+        session: Uuid,
+        revision: u32,
+    },
     History,
     Companies,
     InspectCompany {

@@ -31,6 +31,9 @@ def publish(heading, results):
             "duration_target",
             "first_response_seconds",
             "cpu_seconds",
+            "main_cpu_seconds",
+            "render_suspends",
+            "render_restores",
             "cpu_percent_of_one_core",
             "job_total_processes",
             "job_active_after_exit",
@@ -154,6 +157,11 @@ def main() -> None:
                 "source": os.environ.get("GITHUB_SHA", "local"),
             },
         )
+        if sys.platform == "win32":
+            restored = json.loads(subprocess.check_output([view, "restore"], timeout=85))
+            assert restored["runtime"] == "tauri-webview" and restored["render_restores"] > 0
+            assert restored["intervals"] == smoke["intervals"] and restored["sent"] == 0
+            publish("Возврат к E8 после сворачивания окна", restored)
         if os.getenv("ND_INSTALLERS") == "1":
             publish("Проверка комплекта установки", exercise(application, target, key))
         if os.getenv("ND_TRANSFER") == "1":

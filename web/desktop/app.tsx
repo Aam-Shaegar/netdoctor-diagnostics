@@ -11,6 +11,7 @@ import {
 import {
   execute,
   type State,
+  type Progress,
   type HistoryItem,
   type Report,
   type Command,
@@ -32,6 +33,11 @@ function App() {
   const [generation, setGeneration] = useState(0);
   const [page, setPage] = useState<Page>("home");
   const [status, setStatus] = useState<State>();
+  const snapshot = useRef<State | undefined>(undefined);
+  const accept = useCallback((next: State) => {
+    snapshot.current = next;
+    setStatus(next);
+  }, []);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [report, setReport] = useState<Report>();
   const [busy, setBusy] = useState(false);
@@ -65,7 +71,7 @@ function App() {
           if (command.op === "replay") await refresh();
         } else {
           const data = await execute<State>(command);
-          setStatus(data);
+          accept(data);
           if (
             command.op === "connect_company" ||
             command.op === "select_company" ||
@@ -101,23 +107,42 @@ function App() {
         setBusy(false);
       }
     },
-    [refresh, change],
+    [refresh, change, accept],
   );
   useEffect(() => {
     let current = true;
     async function sync() {
       if (working.current) return;
+      const previous = snapshot.current;
+      const valid = () =>
+        current && !working.current && snapshot.current === previous;
       try {
-        const before = directory.current;
-        const data = await execute<State>({ op: "state" });
-        if (!current || working.current || directory.current !== before) return;
-        setStatus(data);
+        const data = await execute<State | Progress>(
+          previous?.active
+            ? {
+                op: "watch",
+                revision: previous.revision,
+                session: previous.active.session.id,
+              }
+            : { op: "state" },
+        );
+        if (!valid()) return;
+        if (!("active" in data)) {
+          if (previous?.active && data.revision === previous.revision)
+            accept({
+              ...previous,
+              active: { ...previous.active, elapsed_ms: data.elapsed_ms },
+            });
+          return;
+        }
+        accept(data);
         if (!data.active) {
-          if (active && data.last) await run({ op: "open", id: data.last });
+          if (previous?.active && data.last)
+            await run({ op: "open", id: data.last });
           else await refresh();
         }
       } catch (e) {
-        if (current) setError(String(e));
+        if (valid()) setError(String(e));
       }
     }
     const stop = refreshWhileVisible(sync, active ? 1000 : 30000);
@@ -125,7 +150,7 @@ function App() {
       current = false;
       stop();
     };
-  }, [Boolean(active), refresh, run]);
+  }, [Boolean(active), refresh, run, accept]);
   const navigation = [
     {
       id: "home",

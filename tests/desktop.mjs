@@ -59,7 +59,7 @@ await page.route("**/*", (route) => {
 });
 await page.exposeFunction("localRequest", async (input) => {
   const call = last.then(async () => {
-    if (input.op === "state" && commands.includes("begin"))
+    if (["state", "watch"].includes(input.op) && commands.includes("begin"))
       await firstMeasurement.promise;
     commands.push(input.op);
     app.stdin.write(JSON.stringify(input) + "\n");
@@ -77,7 +77,7 @@ await page.addInitScript(() => {
   window.__TAURI_INTERNALS__ = {
     invoke: (cmd, { input }) => {
       if (cmd !== "execute") throw Error("Неверная команда Tauri");
-      if (input.op === "state") ++window.polls;
+      if (["state", "watch"].includes(input.op)) ++window.polls;
       return window.localRequest(input);
     },
   };
@@ -240,6 +240,7 @@ try {
   });
   assert.equal(resumed, polls + 1);
   await last;
+  assert.ok(commands.includes("watch"));
   await button("Сейчас зависло").focus();
   await page.keyboard.press("Enter");
   await page.getByText(/Отметка сохранена/).waitFor();

@@ -14,6 +14,7 @@ fn observed(screen: State<'_, Screen>, result: String) {
     let status = match result.as_str() {
         "example" => 1,
         "background" => 2,
+        "restored" => 4,
         _ => 3,
     };
     screen.0.store(status, Ordering::Release);
@@ -26,7 +27,40 @@ fn run(client: &Client, input: Request) -> Result<Value, Box<dyn std::error::Err
         .execute(input)?)
 }
 
-fn inspect(app: &tauri::AppHandle, seconds: u64) -> Result<Value, Box<dyn std::error::Error>> {
+#[cfg(windows)]
+fn exercise_restore(
+    app: &tauri::AppHandle,
+    screen: &Screen,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let window = app
+        .get_webview_window("main")
+        .ok_or("Нет окна для проверки")?;
+    let render = app.state::<std::sync::Arc<netdoctor_desktop::background::Renderer>>();
+    let wait = |check: &dyn Fn() -> bool| {
+        let start = Instant::now();
+        while !check() {
+            if start.elapsed() >= Duration::from_secs(16) {
+                return Err("Не подтверждён переход видимости WebView");
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        Ok(())
+    };
+    window.minimize()?;
+    wait(&|| render.hidden())?;
+    std::thread::sleep(Duration::from_millis(500));
+    window.unminimize()?;
+    wait(&|| !render.hidden() && render.counts().1 > 0)?;
+    window.eval(include_str!("../../tests/restore.mjs"))?;
+    wait(&|| screen.0.load(Ordering::Acquire) == 4)?;
+    Ok(())
+}
+
+fn inspect(
+    app: &tauri::AppHandle,
+    seconds: u64,
+    _restore: bool,
+) -> Result<Value, Box<dyn std::error::Error>> {
     let client = app.state::<Client>();
     let screen = app.state::<Screen>();
     let start = Instant::now();
@@ -39,12 +73,11 @@ fn inspect(app: &tauri::AppHandle, seconds: u64) -> Result<Value, Box<dyn std::e
             return Err("Содержимое нативного окна не совпало со сценарием".into());
         }
         if status != 0 {
-            let state = run(&client, Request::State)?;
-            if !state["problem"].is_null() {
-                return Err("Ошибка измерений или записи".into());
-            }
-            if state["active"].is_null() {
-                let id = serde_json::from_value(state["last"].clone())?;
+            let completed = client
+                .lock()
+                .map_err(|_| "Повреждено состояние приложения")?
+                .finished_session()?;
+            if let Some(id) = completed {
                 let record = run(&client, Request::Open { id })?;
                 let summary = &record["summary"];
                 if record["session"]["synthetic"] != (seconds == 0)
@@ -59,7 +92,17 @@ fn inspect(app: &tauri::AppHandle, seconds: u64) -> Result<Value, Box<dyn std::e
                 {
                     return Err("Ошибка примера E8 или его изоляции".into());
                 }
-                let output = json!({"runtime":"tauri-webview","seconds":seconds,"rules":summary["rules"],
+                #[cfg(windows)]
+                if _restore {
+                    exercise_restore(app, &screen)?;
+                }
+                #[cfg(windows)]
+                let (suspensions, restores) = app
+                    .state::<std::sync::Arc<netdoctor_desktop::background::Renderer>>()
+                    .counts();
+                #[cfg(not(windows))]
+                let (suspensions, restores) = (0, 0);
+                let output = json!({"render_suspends":suspensions, "render_restores":restores, "runtime":"tauri-webview","seconds":seconds,"rules":summary["rules"],
                   "intervals":summary["intervals"],"initial":record["predictions"][0]["status"],
                   "model":record["predictions"][1]["status"],"shadow":record["predictions"][1]["shadow"],
                   "version":record["predictions"][1]["version"],"sent":0});
@@ -83,14 +126,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Err("Счётчик нагрузки не готов".into());
         }
     }
+    let restore = cfg!(windows) && arguments == ["restore"];
     let seconds = match arguments.as_slice() {
         [] => 0,
+        [_] if restore => 0,
         [op, duration] if op == "background" || op == "background-measured" => {
             duration.parse::<u64>()?
         }
         _ => return Err("Ожидается вызов без аргументов или background и длительность".into()),
     };
-    if !arguments.is_empty() && !(30..=86400).contains(&seconds) {
+    if !arguments.is_empty() && !restore && !(30..=86400).contains(&seconds) {
         return Err("Недопустимый срок теста".into());
     }
     let temp = tempfile::tempdir()?;
@@ -99,8 +144,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = context.config_mut();
     config.identifier = "app.netdoctor.webviewtest".into();
     let window = config.app.windows.first_mut().ok_or("Нет главного окна")?;
-    window.visible = false;
-    window.focus = false;
+    window.visible = restore;
+    window.focus = restore;
     window.incognito = true;
     #[cfg(windows)]
     {
@@ -132,7 +177,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 )?;
             }
             let handle = app.handle().clone();
-            std::thread::spawn(move || match inspect(&handle, seconds) {
+            std::thread::spawn(move || match inspect(&handle, seconds, restore) {
                 Ok(result) => {
                     println!("{result}");
                     handle.exit(0);

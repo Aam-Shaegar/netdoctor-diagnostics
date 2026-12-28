@@ -12,3 +12,7 @@ tempfile = "3.27"
 tauri = { version = "2.13.1", features = [] }
 netdoctor = { path = "../client" }
 serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-core = "0.62.2"
+webview2-com = "0.39.1"

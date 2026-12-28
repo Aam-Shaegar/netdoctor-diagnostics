@@ -117,3 +117,76 @@ fn old_or_external_sessions_cannot_be_submitted_to_the_lab() {
         );
     }
 }
+
+#[test]
+fn timer_reuses_only_an_unchanged_live_session() {
+    let dir = tempdir().unwrap();
+    let mut device = Desktop::portable(dir.path()).unwrap();
+    assert!(matches!(device.finished_session(), Err(Fault::NotFound)));
+    let settings = BeginSession {
+        symptom: Symptom::Call,
+        background: true,
+        duration_secs: 3600,
+        budget_kb: 5000,
+        radio: false,
+        gateway: false,
+    };
+    let start = device.execute(Request::Begin { settings }).unwrap();
+    let session = serde_json::from_value(start["active"]["session"]["id"].clone()).unwrap();
+    let revision = |s: &serde_json::Value| serde_json::from_value(s["revision"].clone()).unwrap();
+    let watch = |s: &serde_json::Value| Request::Watch {
+        session,
+        revision: revision(s),
+    };
+    assert_eq!(device.finished_session().unwrap(), None);
+    assert!(device.execute(watch(&start)).unwrap()["elapsed_ms"].is_u64());
+    device.tick();
+    let measured = device.execute(watch(&start)).unwrap();
+    assert_ne!(measured["revision"], start["revision"]);
+    assert_eq!(
+        measured["active"]["session"]["id"],
+        start["active"]["session"]["id"]
+    );
+    let brief = device.execute(watch(&measured)).unwrap();
+    assert_eq!(brief.as_object().unwrap().len(), 2);
+    assert_eq!(brief["revision"], measured["revision"]);
+    assert!(brief["elapsed_ms"].is_u64());
+    assert!(brief.to_string().len() < 60);
+    assert!(measured.to_string().len() > 10 * brief.to_string().len());
+    let wrong = device
+        .execute(Request::Watch {
+            session: Uuid::nil(),
+            revision: revision(&measured),
+        })
+        .unwrap();
+    assert_eq!(wrong["active"]["session"], measured["active"]["session"]);
+    let marked = device.execute(Request::Mark).unwrap();
+    assert_ne!(marked["revision"], measured["revision"]);
+    assert_eq!(
+        device.execute(watch(&measured)).unwrap()["active"]["session"],
+        marked["active"]["session"]
+    );
+    let paused = device.execute(Request::Pause).unwrap();
+    assert_eq!(
+        device.execute(watch(&marked)).unwrap()["active"]["paused"],
+        true
+    );
+    assert_eq!(device.tick(), 1000);
+    assert!(device.execute(watch(&paused)).unwrap()["elapsed_ms"].is_u64());
+    let resumed = device.execute(Request::Resume).unwrap();
+    assert_eq!(
+        device.execute(watch(&paused)).unwrap()["active"]["paused"],
+        false
+    );
+    let stopped = device.execute(Request::Stop).unwrap();
+    assert_eq!(device.finished_session().unwrap(), Some(session));
+    assert_eq!(device.execute(watch(&resumed)).unwrap(), stopped);
+    assert!(stopped.get("active").unwrap().is_null());
+    let next = device.execute(Request::Begin { settings }).unwrap();
+    let stale = device.execute(watch(&next)).unwrap();
+    assert_ne!(
+        stale["active"]["session"]["id"],
+        start["active"]["session"]["id"]
+    );
+    assert_eq!(stale["active"]["session"], next["active"]["session"]);
+}

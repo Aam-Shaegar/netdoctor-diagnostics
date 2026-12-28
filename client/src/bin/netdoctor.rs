@@ -42,13 +42,7 @@ fn execute() -> Result<()> {
             })?;
             loop {
                 let wait = client.tick();
-                let state = client.execute(Request::State)?;
-                if !state["problem"].is_null() {
-                    return Err(Fault::Unavailable);
-                }
-                if state["active"].is_null() {
-                    let id = serde_json::from_value(state["last"].clone())
-                        .map_err(|_| Fault::NotFound)?;
+                if let Some(id) = client.finished_session()? {
                     let item = client.execute(Request::Open { id })?;
                     println!("{}", item["summary"]);
                     break;
