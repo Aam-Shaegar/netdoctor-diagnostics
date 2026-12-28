@@ -19,7 +19,7 @@
 Цели сборки клиента — macOS 13+ на Apple Silicon с инструментами Xcode и Windows 11 x64 с MSVC и WebView2 Runtime. Потребуются [системные зависимости Tauri](https://v2.tauri.app/start/prerequisites/), Rust 1.100.1, Node.js 24 или 26 и npm. Для сервера и модели нужен Python 3.12. Стенд с временной БД рассчитан на macOS и Linux с PostgreSQL 18. Серверные комплекты проверялись под Docker Desktop на Apple Silicon с Linux arm64 и с эмуляцией Linux amd64. Подробности и различия между платформами приведены в [инструкции установки](docs/user/install.md).
 
 ```sh
-git clone --branch v0.2.0-rc.1 https://github.com/Aam-Shaegar/netdoctor-diagnostics.git
+git clone --branch v0.2.0-rc.2 https://github.com/Aam-Shaegar/netdoctor-diagnostics.git
 cd netdoctor-diagnostics
 npm ci
 npm run icons
@@ -131,4 +131,4 @@ python -m tests.decisions --profile debug --bundle ../nd-model
 - **Обновление не принято.** Сохраните текущий профиль. Сверьте ключ, срок и канал по [инструкции выпуска](docs/operations/release.md). Для аварии сервера используйте [восстановление](docs/operations/recovery.md) и [мониторинг](docs/operations/monitoring.md).
 - **Ошибка в программе.** Укажите в Issue версию, ОС, шаги на E8, ожидаемый и наблюдаемый результат. Не публикуйте отчёты, сетевые адреса, коды доступа или секреты. Об уязвимости сообщите владельцу по согласованному закрытому каналу.
 
-Версия 0.2.0-rc.1 предназначена для стенда и оценки продукта. Промышленная приёмка и доверенная подпись издателя ОС не подтверждены. Лицензия на распространение не предоставлена. [Изменения](CHANGELOG.md) · [Вклад и проверки](CONTRIBUTING.md)
+Версия 0.2.0-rc.2 предназначена для стенда и оценки продукта. Промышленная приёмка и доверенная подпись издателя ОС не подтверждены. Лицензия на распространение не предоставлена. [Изменения](CHANGELOG.md) · [Вклад и проверки](CONTRIBUTING.md)

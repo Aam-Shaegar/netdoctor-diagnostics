@@ -94,16 +94,16 @@ class Company:
             org = tx.organization(self.site.organization)
             if not org:
                 raise Rejected(503, "site_unavailable")
-            policy = tx.configuration(org)
-            records = tx.profiles(org, limit=1)
-            latest = records[0] if records else None
+            state = tx.public_settings(org)
+            if state is None:
+                raise Rejected(503, "site_unavailable")
             return {
                 "format": "company.v1",
                 "site": self.site,
                 "installation": org,
-                "revision": latest["revision"] if latest else 0,
-                "profile": latest["profile"] if latest else None,
-                "report_days": policy["report_days"],
-                "grant_seconds": policy["grant_seconds"],
-                "allowed_clients": policy["allowed_clients"],
+                "revision": state["revision"],
+                "profile": state["profile"],
+                "report_days": state["report_days"],
+                "grant_seconds": state["grant_seconds"],
+                "allowed_clients": state["allowed_clients"],
             }

@@ -234,3 +234,15 @@ class OperationsQueries:
                 "WHERE i.org=%s AND n.case_id=%s AND n.expires_at>%s",
                 (case.org, case.id, now),
             ).fetchall()
+
+    def public_settings(self, org: UUID) -> dict[str, Any] | None:
+        with self.conn.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(
+                "SELECT coalesce(p.revision,0) AS revision,p.profile, "
+                "o.report_days,o.grant_seconds,o.allowed_clients "
+                "FROM organizations o LEFT JOIN LATERAL ("
+                "SELECT revision,profile FROM company_profiles "
+                "WHERE org=o.id ORDER BY revision DESC LIMIT 1"
+                ") p ON true WHERE o.id=%s AND o.enabled",
+                (org,),
+            ).fetchone()
