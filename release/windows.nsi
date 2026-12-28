@@ -1,5 +1,18 @@
 Unicode true
 RequestExecutionLevel user
+!if "${MODE}" == "install"
+  !ifndef SIGN_PYTHON
+    !error "SIGN_PYTHON is required for install"
+  !endif
+  !ifndef NOTICES
+    !error "NOTICES is required for install"
+  !endif
+  !system '"${SIGN_PYTHON}" -I -B "windows_sign.py" verify "${BUNDLE}\payload\netdoctor-desktop.exe" "${TOOLS}\nd-update.exe" "${TOOLS}\nd-model.exe"' = 0
+  !uninstfinalize '"${SIGN_PYTHON}" -I -B "windows_sign.py" sign "%1"' = 0
+  !finalize '"${SIGN_PYTHON}" -I -B "windows_sign.py" sign "%1"' = 0
+!else if "${MODE}" != "test"
+  !error "MODE must be test or install"
+!endif
 SetCompressor /SOLID zlib
 Name "NetDoctor"
 Caption "Установка NetDoctor"

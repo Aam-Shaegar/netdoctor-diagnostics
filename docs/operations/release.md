@@ -63,6 +63,38 @@ python -m release.catalog --root .local/installers --verify .local/publisher.hex
 
 Для дополнительной проверки на Mac применима [цель Rust с LLVM](https://doc.rust-lang.org/rustc/platform-support/windows-gnullvm.html) с [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261215). Укажите `x86_64-w64-mingw32-clang` в `CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER` и `CC_x86_64_pc_windows_gnullvm`. Для полученного комплекта ресурсов выполните `npm ci`, `npm run icons` и `npm run build`. После `rustup target add x86_64-pc-windows-gnullvm` используйте `cargo build --locked --release --target x86_64-pc-windows-gnullvm --workspace --bins --features tauri/custom-protocol`. Упаковщику передавайте каталог `target/x86_64-pc-windows-gnullvm/release`. Загрузчик WebView2 должен быть рядом с исполняемым файлом при динамической компоновке. Кросс-сборка не подтверждает запуск на Windows. См. [установку Windows в Tauri](https://v2.tauri.app/distribute/windows-installer/) и [команды NSIS](https://nsis.sourceforge.io/Docs/Chapter4.html).
 
+## Подпись выпуска Windows на площадке издателя
+
+Канал `test` не вызывает службу подписи. Канал `stable` собирайте на отдельном Windows-хосте после проверки исходной версии. Тестовые ключи каталога и приложения на учётную запись издателя не переносятся. Перед `cargo build` закрепите доверенные открытые ключи этой поставки. Не используйте в рабочем выпуске локальную пару из примера выше.
+
+Нужны сертификат подписи кода с разрешённым доступом к его ключу в хранилище `My` текущей учётной записи, Windows SDK и служба меток времени RFC 3161. На этом хосте заранее согласуйте три открытых параметра. Закрытый ключ остаётся у издателя.
+
+| Переменная процесса | Значение |
+| --- | --- |
+| `ND_SIGNTOOL` | Полный путь к проверенному `signtool.exe` из SDK |
+| `ND_WINDOWS_CERT` | Сверенный по отдельному каналу отпечаток сертификата. 40 шестнадцатеричных знаков без пробелов. Он служит для выбора записи в хранилище |
+| `ND_TIMESTAMP` | Одобренный открытый адрес HTTPS службы времени без параметров и данных доступа |
+
+Из корня проекта после `npm run tauri -- build --no-bundle` выполните команды ниже для **новой** ревизии. В примере это 4. Для каждой следующей поставки увеличивайте номер и используйте новые пути. `.local/private/updates.key` — выделенный ключ манифеста приложения. Его открытая часть уже должна быть закреплена при сборке. `.local/ThirdPartyNotices.txt` подготовьте по фактическим зависимостям. В PowerShell проверяйте код возврата после каждой внешней команды.
+
+```powershell
+$python = (Get-Command python -CommandType Application | Select-Object -First 1).Source
+& $python -I -B release/windows_sign.py sign target/release/netdoctor-desktop.exe target/release/nd-update.exe target/release/nd-model.exe
+if ($LASTEXITCODE -ne 0) { throw "Ошибка подписи исполняемых файлов" }
+& $python -m release.package --key .local/private/updates.key --source target/release/netdoctor-desktop.exe --target windows-x86_64 --revision 4 --channel stable --dest .local/windows-r4
+if ($LASTEXITCODE -ne 0) { throw "Остановите выпуск пакета" }
+makensis /INPUTCHARSET UTF8 "/DOUTPUT=$PWD\.local\NetDoctor-Setup-r4.exe" "/DBUNDLE=$PWD\.local\windows-r4" "/DTOOLS=$PWD\target\release" "/DICON=$PWD\src-tauri\icons\icon.ico" "/DNOTICES=$PWD\.local\ThirdPartyNotices.txt" "/DSIGN_PYTHON=$python" /DMODE=install release/windows.nsi
+if ($LASTEXITCODE -ne 0) { throw "Сборка остановлена. Не публикуйте выходной файл" }
+& $python -I -B release/windows_sign.py verify .local/NetDoctor-Setup-r4.exe
+if ($LASTEXITCODE -ne 0) { throw "Ошибка проверки установщика" }
+```
+
+[Утилита подписи](../../release/windows_sign.py) подписывает временную копию каждого EXE алгоритмом SHA-256 и запрашивает метку времени с SHA-256. После [проверки SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool) и [сверки сертификата в PowerShell](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/get-authenticodesignature) она заменяет один исходный файл. При отказе на втором файле первый уже мог быть подписан. Для повтора возьмите новую копию проверенной сборки. Параметр `/sha1` относится только к поиску сертификата. Проверку загрузчика WebView2 выполняют отдельно с подписью его поставщика.
+
+[Сценарий NSIS](../../release/windows.nsi) сначала сверяет подписи приложения и двух утилит. Затем вызывает [подпись деинсталлятора и установщика](https://nsis.sourceforge.io/Docs/Chapter5.html) при их создании. Запускайте компилятор со штатным переходом в каталог сценария. Ошибка любой проверки прекращает сборку. Не передавайте файлы из каталога неудачной попытки. На чистой Windows установите проверенный файл, повторите `verify` для установленного `Uninstall.exe`, проверьте автономный запуск, обновление, откат и удаление. Только после этого [подпишите опись](catalog.md) для фактического имени файла.
+
+Автоматические [проверки](../../tests/test_windows_sign.py) имитируют ответы инструментов и прерывания. Проверка Windows в CI требует отказа при отсутствии параметров издателя и испытывает установку канала `test`. Реальная подпись, доступ к службе времени и проверка доверия в сети заказчика остаются задачей конкретного выпуска.
+
 ## Выпуск и отказ
 
 Параметр `--revision` монотонно растёт для каждого бинарного выпуска. `--percent` задаёт долю от 0 до 100 для фиксированной локальной группы 0…99, выбранной при первой установке. Ревизия, канал, версия приложения, поколение профиля, архитектура и SHA-256 всех файлов входят в подписанный `application.v1`. Один номер нельзя переиспользовать с другим содержимым. Для расширения группы выпустите следующую ревизию после проверки метрик. По умолчанию канал test. Для стабильной поставки нужны `--channel stable` на этапе упаковки и создания каталога, `MODE=install` в NSIS, проверенные OS-подписи приложения, загрузчика и установщика. На Mac до каталога подпишите и нотариализуйте образ. На Windows подпишите также утилиты и деинсталлятор. Храните уведомления об использованных зависимостях с комплектом. Итоговый каталог на каждой ОС можно подписать отдельно. После проверки на соответствующих машинах используйте [объединение каталогов](catalog.md) для общего утверждения и публикации на одном сайте.

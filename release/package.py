@@ -13,6 +13,7 @@ from common.files import private, protected
 from common.publication import SUFFIXES
 from common.publication import name as installer_name
 from release.paths import inspect
+from release.windows_sign import Publisher
 
 SUPPORTED = set(SUFFIXES)
 
@@ -47,6 +48,8 @@ def attest(path: Path, target: str, channel: str) -> None:
         subprocess.run(["codesign", "--verify", "--strict", "--deep", path], check=True)
         if channel == "stable":
             subprocess.run(["spctl", "--assess", "--type", "execute", path], check=True)
+    elif channel == "stable" and path.suffix.lower() == ".exe":
+        Publisher.load().verify(path)
     elif channel == "stable":
         subprocess.run(
             [

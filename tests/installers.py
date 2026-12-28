@@ -60,6 +60,23 @@ def macos(root, app, tools, key):
     return {"target": target, "installer": "dmg", "sha256": digest, "offline_restarts": 1}
 
 
+def reject_unconfigured_publisher(params, destination, work):
+    notices = work / "notices.txt"
+    notices.write_text("Test only", encoding="utf-8")
+    isolated = {**os.environ, "ND_SIGNTOOL": "", "ND_WINDOWS_CERT": "", "ND_TIMESTAMP": ""}
+    for options in ([], [f"/DSIGN_PYTHON={sys.executable}", f"/DNOTICES={notices}"]):
+        refused = subprocess.run(
+            [*params, "/DMODE=install", *options, "release/windows.nsi"],
+            capture_output=True,
+            check=False,
+            env=isolated,
+            timeout=60,
+        )
+        assert refused.returncode != 0 and not destination.exists()
+        if not options:
+            assert b"SIGN_PYTHON" in (refused.stdout + refused.stderr).replace(b"\x00", b"")
+
+
 def windows(root, app, tools, key):
     if (
         os.getenv("GITHUB_ACTIONS") != "true"
@@ -99,7 +116,7 @@ def windows(root, app, tools, key):
         work.mkdir()
         package(app, candidate, key, revision, target, "test", 100, "0.2.0")
         destination = work / "NetDoctor.exe"
-        run(
+        params = [
             compiler,
             "/V2",
             "/INPUTCHARSET",
@@ -108,9 +125,10 @@ def windows(root, app, tools, key):
             f"/DBUNDLE={candidate}",
             f"/DTOOLS={tools}",
             f"/DICON={Path('src-tauri/icons/icon.ico').resolve()}",
-            "/DMODE=test",
-            "release/windows.nsi",
-        )
+        ]
+        if revision == 1:
+            reject_unconfigured_publisher(params, destination, work)
+        run(*params, "/DMODE=test", "release/windows.nsi")
         verified, digest = catalog(work, target, destination, key)
         digests.append(digest)
         run(verified, "/S")
@@ -130,7 +148,13 @@ def windows(root, app, tools, key):
     else:
         raise RuntimeError("После удаления остались файлы или регистрация программы")
     assert not profile.exists()
-    return {"target": target, "installer": "nsis", "sha256": digests, "rollback": True}
+    return {
+        "target": target,
+        "installer": "nsis",
+        "sha256": digests,
+        "rollback": True,
+        "publisher_required": True,
+    }
 
 
 def exercise(app, tools, key):
