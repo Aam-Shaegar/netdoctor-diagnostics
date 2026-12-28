@@ -11,6 +11,7 @@ import pyotp
 from common.files import secret
 from deploy.company.database import install, ready
 from deploy.company.health import inspect
+from deploy.company.operations import operate
 from deploy.company.plan import Deployment
 
 
@@ -39,6 +40,8 @@ def initialize():
         conn.execute("CREATE DATABASE netdoctor OWNER nd_owner")
     assert install(root, owner, "north")
     assert ready(root) == {"api": "nd_api", "worker": "nd_delivery"}
+    info = operate("overview", root, owner, "north")
+    assert info["before"]["state"] == "active" and info["totals"]["enabled_staff"] == 0
     print("Стенд с TLS и изолированными ролями создан")
 
 

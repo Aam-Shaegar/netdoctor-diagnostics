@@ -183,6 +183,25 @@ def test_workdir_and_operation_are_explicit(tmp_path, monkeypatch):
     ]
 
 
+def test_owner_actions_have_no_implicit_write_or_unscoped_paths():
+    from uuid import uuid4
+
+    from deploy.company.operations import OPERATIONS
+
+    assert set(OPERATIONS).issubset(offline.REMOTE)
+    org = str(uuid4())
+    args = ["retire", "--confirm-installation", org, "--casebook", "private/copy.jsonl"]
+    assert offline.parameters(args) == [*args[:-1], "/workspace/private/copy.jsonl"]
+    assert offline.parameters([*args, "--apply"])[-1] == "--apply"
+    for denied in (
+        ["retire", "--confirm-installation", "north"],
+        ["renew-staff", "--login", "bad value"],
+        ["retire", "--casebook", "../../book"],
+    ):
+        with pytest.raises(offline.Invalid):
+            offline.parameters(denied)
+
+
 def test_docker_config_and_filesystem_identity(monkeypatch):
     image = {
         "Os": "linux",

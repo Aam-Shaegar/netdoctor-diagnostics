@@ -3,7 +3,7 @@ import os
 import re
 import secrets
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -19,6 +19,7 @@ from .domain import Role, charge
 from .repository import Queries
 
 Connection = psycopg.Connection[tuple[Any, ...]]
+Source = str | Connection
 COLUMNS = {
     "cases": "id,reference,line,status,version,arm,opened_at,finished_at",
     "case_events": "case_id,version,occurred_at,received_at,decision,line_result,resolution,evidence,customer_confirmed,verified,minutes,visit,total_minor",
@@ -47,8 +48,22 @@ PURGE_ORDER = (
 
 
 @contextmanager
-def locked(dsn: str, slug: str) -> Iterator[tuple[Connection, UUID, bool]]:
-    with psycopg.connect(dsn, connect_timeout=5) as conn:
+def transaction(source: Source) -> Iterator[Connection]:
+    if isinstance(source, str):
+        with psycopg.connect(source, connect_timeout=5) as conn:
+            yield conn
+    else:
+        if (
+            source.autocommit
+            or source.info.transaction_status != psycopg.pq.TransactionStatus.INTRANS
+        ):
+            raise ValueError("Нужна открытая транзакция владельца")
+        yield source
+
+
+@contextmanager
+def locked(dsn: Source, slug: str) -> Iterator[tuple[Connection, UUID, bool]]:
+    with transaction(dsn) as conn:
         conn.execute("SET LOCAL lock_timeout='5s'")
         conn.execute("SET LOCAL statement_timeout='60s'")
         conn.execute("SET LOCAL TIME ZONE 'UTC'")
@@ -164,7 +179,7 @@ def onboard(
 
 
 def issue_staff(
-    dsn: str, vault: Vault, slug: str, login: str, destination: Path, role: Role | None
+    dsn: Source, vault: Vault, slug: str, login: str, destination: Path, role: Role | None
 ) -> None:
     with locked(dsn, slug) as (conn, org, enabled):
         if not enabled:
@@ -174,7 +189,7 @@ def issue_staff(
         private(destination, json.dumps({login: account}, indent=2).encode())
 
 
-def access(dsn: str, slug: str, action: str) -> dict[str, int]:
+def access(dsn: Source, slug: str, action: str) -> dict[str, int]:
     if action not in {"fence", "suspend", "resume"}:
         raise ValueError("Неизвестная операция")
     with locked(dsn, slug) as (conn, org, enabled):
@@ -198,14 +213,48 @@ def access(dsn: str, slug: str, action: str) -> dict[str, int]:
         return changed
 
 
-def export_cases(dsn: str, slug: str, destination: Path) -> dict[str, int]:
-    destination.parent.mkdir(exist_ok=True, parents=True, mode=0o700)
+def records(
+    conn: Connection,
+    org: UUID,
+    retired: bool,
+    header: dict[str, Any],
+    consume: Callable[[bytes], Any],
+) -> dict[str, int]:
     counts = {}
+    consume((json.dumps(header) + "\n").encode())
+    for name, columns in COLUMNS.items():
+        if bool(retired) != (name == "retired_periods"):
+            continue
+        names = sql.SQL(",").join(sql.Identifier(col) for col in columns.split(","))
+        statement = sql.SQL(
+            "SELECT json_build_object('type',%s::text,'value',row_to_json(t))::text "
+            "FROM (SELECT {} FROM {} WHERE org=%s ORDER BY 1,2) t"
+        ).format(names, sql.Identifier(name))
+        counts[name] = 0
+        with conn.cursor(name="casebook") as cursor:
+            cursor.execute(statement, (name, org))
+            for item in cursor:
+                consume(item[0].encode() + b"\n")
+                counts[name] += 1
+    consume((json.dumps({"counts": counts}) + "\n").encode())
+    return counts
+
+
+def export_cases(
+    dsn: Source, slug: str, destination: Path, *, metadata: dict[str, Any] | None = None
+) -> dict[str, int]:
+    destination.parent.mkdir(exist_ok=True, parents=True, mode=0o700)
     with (
         tempfile.NamedTemporaryFile(dir=destination.parent) as output,
-        psycopg.connect(dsn, connect_timeout=5) as conn,
+        transaction(dsn) as conn,
     ):
-        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        if isinstance(dsn, str):
+            conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        elif conn.execute("SHOW transaction_isolation").fetchone() not in (
+            ("repeatable read",),
+            ("serializable",),
+        ):
+            raise ValueError("Нужен согласованный снимок выгрузки")
         conn.execute("SET LOCAL TIME ZONE 'UTC'")
         row = conn.execute(
             "SELECT id,retired_at FROM organizations WHERE slug=%s FOR SHARE", (slug,)
@@ -215,22 +264,8 @@ def export_cases(dsn: str, slug: str, destination: Path) -> dict[str, int]:
         org, retired = row
         data = Queries(conn)
         data.tenant(org)
-        output.write((json.dumps({"schema": "casebook.v1", "organization": slug}) + "\n").encode())
-        for name, columns in COLUMNS.items():
-            if bool(retired) != (name == "retired_periods"):
-                continue
-            names = sql.SQL(",").join(sql.Identifier(col) for col in columns.split(","))
-            statement = sql.SQL(
-                "SELECT json_build_object('type',%s::text,'value',row_to_json(t))::text "
-                "FROM (SELECT {} FROM {} WHERE org=%s ORDER BY 1,2) t"
-            ).format(names, sql.Identifier(name))
-            counts[name] = 0
-            with conn.cursor(name="casebook") as cursor:
-                cursor.execute(statement, (name, org))
-                for item in cursor:
-                    output.write(item[0].encode() + b"\n")
-                    counts[name] += 1
-        output.write((json.dumps({"counts": counts}) + "\n").encode())
+        header = metadata or {"schema": "casebook.v1", "organization": slug}
+        counts = records(conn, org, bool(retired), header, output.write)
         output.flush()
         os.fsync(output.fileno())
         data.audit(org, None, "organization.exported", org)
@@ -238,7 +273,7 @@ def export_cases(dsn: str, slug: str, destination: Path) -> dict[str, int]:
     return counts
 
 
-def retire(dsn: str, slug: str, confirmation: str) -> None:
+def retire(dsn: Source, slug: str, confirmation: str) -> None:
     if slug != confirmation:
         raise ValueError("Повторите точный код отключаемой организации")
     with locked(dsn, slug) as (conn, org, enabled):

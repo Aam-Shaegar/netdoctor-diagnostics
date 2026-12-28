@@ -1,9 +1,13 @@
 import os
 import stat
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import BinaryIO
 
 
-def protected(path: Path, limit: int) -> bytes:
+@contextmanager
+def restricted_file(path: Path) -> Iterator[BinaryIO]:
     if path.is_symlink():
         raise ValueError("Недопустимая ссылка на ключ")
     options = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
@@ -11,6 +15,11 @@ def protected(path: Path, limit: int) -> bytes:
         info = os.fstat(source.fileno())
         if not stat.S_ISREG(info.st_mode) or (info.st_mode & 0o077 and os.name != "nt"):
             raise ValueError("Файл ключа должен быть доступен только владельцу")
+        yield source
+
+
+def protected(path: Path, limit: int) -> bytes:
+    with restricted_file(path) as source:
         data = source.read(limit + 1)
         if len(data) > limit or not data:
             raise ValueError("Неверный размер файла ключа")

@@ -21,6 +21,7 @@ from server.app import factory
 from tests.deployment_fixture import fixture
 from tests.live import serve
 from tests.maintenance import historical, key_checks
+from tests.operations import close, rotate
 from tests.test_company import DEMO
 
 
@@ -97,6 +98,7 @@ def configure(root, env):
             http.headers["Authorization"] = "Bearer " + account["token"]
             http.put("/api/v1/company", json={"revision": 0, "profile": DEMO}).raise_for_status()
             assert http.get("/install/company.json").raise_for_status().json()["profile"] == DEMO
+            rotate(root, http, entry)
         subprocess.run(
             [sys.executable, "-m", "server.worker", "--once"],
             check=True,
@@ -150,6 +152,7 @@ def run(base, env, port, config, materials, root):
         key_checks(root)
         configure(root, env)
         historical(config, materials, root)
+        close(root)
         print(
             json.dumps(
                 {
@@ -165,6 +168,9 @@ def run(base, env, port, config, materials, root):
                     "idempotent_upgrade": True,
                     "company_profile": True,
                     "worker": True,
+                    "owner_rotation": True,
+                    "final_export_verified": True,
+                    "retirement_checked": True,
                 }
             )
         )

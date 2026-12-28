@@ -18,11 +18,25 @@ NAMES = re.compile(
     "netdoctor-enterprise:(amd64|arm64)-(application|point|operator|edge)-([0-9a-f]{64})"
 )
 LOCAL = ("wizard", "prepare", "check")
-REMOTE = ("database", "test-db", "upgrade", "reissue", "online")
+REMOTE = (
+    "database",
+    "test-db",
+    "upgrade",
+    "reissue",
+    "online",
+    "overview",
+    "fence",
+    "suspend",
+    "resume",
+    "export",
+    "renew-staff",
+    "retire",
+)
 PATHS = {
     "--out",
     "--certificates",
     "--catalog",
+    "--casebook",
     "--trust",
     "--partner-file",
     "--previous",
@@ -185,15 +199,20 @@ def parameters(args: list[str]) -> list[str]:
         if option in {"--apply", "--help"}:
             params.append(option)
             continue
-        if option not in PATHS | {"--confirm-org"} or i >= len(args):
+        if option not in PATHS | {"--confirm-org", "--confirm-installation", "--login"} or i >= len(
+            args
+        ):
             raise Invalid(
                 "Проверьте параметры мастера. Для путей нужны значения относительно рабочего каталога."
             )
         value = args[i]
         i += 1
-        if option == "--confirm-org":
+        if option == "--confirm-installation":
+            if not re.fullmatch("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", value):
+                raise Invalid("Сверьте идентификатор установки.")
+        elif option in {"--confirm-org", "--login"}:
             if not re.fullmatch("[a-z0-9_-]{2,40}", value):
-                raise Invalid("Проверьте код организации.")
+                raise Invalid("Проверьте код организации или логин.")
         else:
             local = Path(value)
             if local.is_absolute() or ".." in local.parts or not local.parts:

@@ -1,6 +1,7 @@
 import argparse
 import json
 from pathlib import Path
+from uuid import UUID
 
 import httpx
 import psycopg
@@ -14,6 +15,7 @@ from .database import install, ready
 from .health import inspect
 from .layout import check, create
 from .maintenance import reissue, upgrade
+from .operations import OPERATIONS, operate
 from .plan import Deployment, wizard
 
 
@@ -60,6 +62,23 @@ def inputs() -> argparse.Namespace:
         if name in {"database", "upgrade", "reissue"}:
             command.add_argument("--owner-password-file", type=Path, required=True)
             command.add_argument("--confirm-org", required=True)
+    for name, title in OPERATIONS.items():
+        cmd = commands.add_parser(name, help=title)
+        cmd.add_argument("--root", type=Path, required=True)
+        cmd.add_argument("--owner-password-file", type=Path, required=True)
+        cmd.add_argument("--confirm-org", required=True)
+        if name != "overview":
+            cmd.add_argument("--confirm-installation", type=UUID, required=True)
+        if name in {"export", "renew-staff"}:
+            cmd.add_argument("--out", type=Path, required=True)
+        if name == "renew-staff":
+            cmd.add_argument("--login", required=True)
+        if name == "retire":
+            cmd.add_argument("--casebook", type=Path, required=True)
+        if name not in ("overview", "export"):
+            cmd.add_argument(
+                "--apply", action="store_true", help="Выполнить операцию после проверки"
+            )
     online = commands.add_parser(
         "online", help="Проверить публикацию сайта и кворум точек на указанных в плане адресах"
     )
@@ -69,6 +88,20 @@ def inputs() -> argparse.Namespace:
 
 def run() -> None:
     args = inputs()
+    if args.action in OPERATIONS:
+        result = operate(
+            args.action,
+            args.root,
+            args.owner_password_file,
+            args.confirm_org,
+            installation=getattr(args, "confirm_installation", None),
+            login=getattr(args, "login", None),
+            out=getattr(args, "out", None),
+            casebook=getattr(args, "casebook", None),
+            apply=getattr(args, "apply", False),
+        )
+        print(json.dumps(result, ensure_ascii=False))
+        return
     if args.action == "wizard":
         private(args.out, wizard(args.bundle).model_dump_json(indent=2, exclude_none=True).encode())
         print("План записан. Проверьте адреса и идентификаторы образов, затем запустите prepare.")
