@@ -36,6 +36,31 @@ class OperationsQueries:
             raise RuntimeError("Не удалось открыть настройки запуска")
         return row
 
+    def lock_configuration(self, org: UUID) -> None:
+        if not self.conn.execute(
+            "SELECT id FROM organizations WHERE id=%s AND enabled FOR NO KEY UPDATE",
+            (org,),
+        ).fetchone():
+            raise RuntimeError("Настройки организации недоступны")
+
+    def template(self, org: UUID) -> dict[str, Any]:
+        with self.conn.cursor(row_factory=dict_row) as cursor:
+            row = cursor.execute(
+                "SELECT o.id AS installation,o.slug AS organization,o.revision AS policy_revision, "
+                "coalesce(p.revision,0) AS profile_revision,p.profile, "
+                "CASE WHEN u.org IS NOT NULL THEN jsonb_build_object('code',u.code,'digits',u.digits) END AS unit, "
+                "jsonb_build_object('grant_seconds',o.grant_seconds,'report_days',o.report_days, "
+                "'monthly_cap',o.monthly_cap,'setup_minor',o.setup_minor,'line_minor',o.line_minor, "
+                "'minute_minor',o.minute_minor,'visit_minor',o.visit_minor) AS terms "
+                "FROM organizations o LEFT JOIN LATERAL (SELECT revision,profile FROM company_profiles "
+                "WHERE org=o.id ORDER BY revision DESC LIMIT 1) p ON true "
+                "LEFT JOIN accounting_units u ON u.org=o.id WHERE o.id=%s AND o.enabled",
+                (org,),
+            ).fetchone()
+        if row is None:
+            raise RuntimeError("Не удалось прочитать параметры компании")
+        return row
+
     def profiles(self, org: UUID, limit: int = 5) -> list[dict[str, Any]]:
         with self.conn.cursor(row_factory=dict_row) as cursor:
             return cursor.execute(

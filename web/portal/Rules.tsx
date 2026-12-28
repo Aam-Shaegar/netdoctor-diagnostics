@@ -11,6 +11,7 @@ import { Problem } from "./common";
 import { UnitChoice } from "./UnitChoice";
 import { type Unit, amountWithUnit, useUnit } from "./money";
 import { saveJSON } from "./export";
+import { previewTotal } from "../template";
 import { NodeList } from "./Team";
 import {
   asInputs,
@@ -33,10 +34,9 @@ function Estimate({
   const [active, setActive] = useState("100");
   const valid = /^[0-9]{1,10}$/.test(active);
   const count = BigInt(valid ? active : 0);
-  const limit = BigInt(values?.monthly_cap ?? 0);
-  const used = count > limit ? limit : count;
-  const monthly = used * BigInt(values?.line_minor ?? 0);
-  const total = monthly + (count > 0n ? BigInt(values?.setup_minor ?? 0) : 0n);
+  const { used, monthly, total } = values
+    ? previewTotal(values, count)
+    : { used: 0n, monthly: 0n, total: 0n };
   return (
     <section className="panel estimate">
       <h2>

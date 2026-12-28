@@ -106,7 +106,7 @@ def main():
             ]
             assert api.query("SELECT report_days FROM organizations WHERE slug='north'") == [(10,)]
             assert api.query("SELECT count(*) FROM active_lines") == [(4,)]
-            assert api.query("SELECT count(*) FROM company_profiles") == [(3,)]
+            assert api.query("SELECT count(*) FROM company_profiles") == [(5,)]
             assert api.query("SELECT role FROM staff WHERE login='new-agent'") == [("agent",)]
             assert not api.query("SELECT 1 FROM invitations")
             api.now += timedelta(seconds=75)

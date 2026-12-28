@@ -1,4 +1,5 @@
 import { build } from "esbuild";
+import { studio } from "./studio/build.mjs";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 const notices = await Promise.all(
   ["react", "react-dom", "scheduler", "lucide-react"].map(
@@ -13,6 +14,7 @@ const mit = notices[0].slice(
 );
 if (!mit.startsWith("Permission is hereby granted"))
   throw Error("Нет текста MIT");
+await studio(notices);
 for (const name of ["desktop", "portal", "install"]) {
   const outdir = "dist/" + name;
   await mkdir(outdir, { recursive: true });

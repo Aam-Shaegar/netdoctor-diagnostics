@@ -12,9 +12,9 @@ export const numeric = [
   ["visit_minor", "Стоимость выезда", 0, 1000000000],
 ] as const;
 
-type Key = (typeof numeric)[number][0];
+export type Key = (typeof numeric)[number][0];
 export type Inputs = Record<Key, string>;
-type Values = Record<Key, number>;
+export type Values = Record<Key, number>;
 export interface Policy extends Values {
   revision: number;
   pilot: boolean;
@@ -29,7 +29,7 @@ export function asInputs(source: Values): Inputs {
   ) as Inputs;
 }
 
-function integer(n: unknown, min: number, max: number): n is number {
+export function integer(n: unknown, min: number, max: number): n is number {
   return (
     typeof n === "number" && Number.isSafeInteger(n) && n >= min && n <= max
   );

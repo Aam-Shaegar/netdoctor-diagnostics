@@ -6,6 +6,7 @@
 !web/**/*.css
 !web/**/*.ts
 !web/*.mjs
+!web/studio/build.mjs
 !web/*.html
 !web/*.svg
 !common/*.py

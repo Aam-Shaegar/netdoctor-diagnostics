@@ -26,6 +26,12 @@ export interface API {
 export type PageProps = { api: API; session: Session };
 
 const messages: Record<string, string> = {
+  wrong_company:
+    "Выбрана другая компания. Повторно откройте шаблон в нужной организации.",
+  unit_mismatch:
+    "Тарифы и настройки компании используют разные единицы расчёта.",
+  retention_confirmation:
+    "Подтвердите сокращение срока хранения уже принятых отчётов.",
   accounting_unit_fixed: "Единица расчёта уже закреплена. Обновите настройки.",
   stale_activity_page:
     "Журнал изменился или время просмотра истекло. Запросите события заново.",

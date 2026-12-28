@@ -6,13 +6,14 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, Request
-from pydantic import Field, field_validator
+from pydantic import UUID4, Field, StrictBool, field_validator
 
 from common.site import Site, dns_name
 
-from ..schemas import Body, Name
+from ..schemas import Body, Name, ServiceTerms
 from ..service.company import Company
 from . import Token
+from .accounting import Unit
 from .install import local_host
 from .responses import RevisionResult
 
@@ -65,6 +66,31 @@ class Profile(Body):
         ):
             raise ValueError("Некорректная страница поддержки")
         return value
+
+
+class Template(Body):
+    format: Literal["setup.v1"]
+    profile: Profile
+    terms: ServiceTerms
+    unit: Unit | None
+
+
+class Target(Body):
+    organization: Name
+    installation: UUID4
+    profile_revision: int = Field(strict=True, ge=0, le=2_000_000_000)
+    policy_revision: int = Field(strict=True, ge=1, le=2_000_000_000)
+
+
+class TemplateState(Target):
+    profile: Profile | None
+    terms: ServiceTerms
+    unit: Unit | None
+
+
+class ApplyTemplate(Target):
+    template: Template
+    confirm_shorter_retention: StrictBool
 
 
 class Readiness(Body):
@@ -122,6 +148,26 @@ def routes(company: Company) -> APIRouter:
     @router.post("/api/v1/company/preview", response_model=Profile)
     def preview(value: Profile, token: Token) -> dict[str, Any]:
         return company.preview(token, value.model_dump())
+
+    @router.get("/api/v1/company/template", response_model=TemplateState)
+    def template_state(token: Token) -> dict[str, Any]:
+        return company.template(token)
+
+    @router.post("/api/v1/company/template/preview", response_model=Template)
+    def check_template(value: Template, token: Token) -> dict[str, Any]:
+        return company.preview(token, value.model_dump())
+
+    @router.put("/api/v1/company/template", response_model=TemplateState)
+    def apply_template(value: ApplyTemplate, token: Token) -> dict[str, Any]:
+        return company.apply(
+            token,
+            value.organization,
+            value.installation,
+            value.profile_revision,
+            value.policy_revision,
+            value.template.model_dump(),
+            value.confirm_shorter_retention,
+        )
 
     @router.get("/api/v1/company/readiness", response_model=Readiness)
     def readiness(token: Token) -> dict[str, Any]:

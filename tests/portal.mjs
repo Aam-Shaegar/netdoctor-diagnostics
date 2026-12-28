@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { publish } from "./templates.mjs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -560,6 +561,8 @@ try {
   await seen("Профиль опубликован, указан способ связи с поддержкой.");
   await page.getByText(/Сохранено. Срок кода/).waitFor();
   await seen("Код аутентификатора нужен всем сотрудникам.");
+  step = "Сквозной импорт из конструктора";
+  await publish({ browser, page, click, seen, view, btn, input, capture });
   await logout();
   await capture("company-login");
   await page.goto(origin + "/install/");

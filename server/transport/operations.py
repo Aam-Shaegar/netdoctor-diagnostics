@@ -5,7 +5,7 @@ from fastapi import APIRouter
 from pydantic import UUID4, Field, StrictBool, field_validator
 
 from ..domain import Policy, Role, StaffChange
-from ..schemas import Body, Minor
+from ..schemas import Body, ServiceTerms
 from ..service.operations import Operations
 from . import Token
 from .responses import IncidentInfo, Network, Recovery, RevisionResult, StaffResult
@@ -27,15 +27,8 @@ class Revision(Body):
         return value
 
 
-class PolicyRequest(Revision):
-    grant_seconds: int = Field(strict=True, ge=30, le=600)
-    report_days: int = Field(strict=True, ge=1, le=14)
-    monthly_cap: int = Field(strict=True, ge=0, le=10_000_000)
+class PolicyRequest(Revision, ServiceTerms):
     pilot: StrictBool
-    setup_minor: Minor
-    line_minor: Minor
-    minute_minor: Minor
-    visit_minor: Minor
     allowed_clients: list[Client] = Field(min_length=1, max_length=20)
     integration: StrictBool
 

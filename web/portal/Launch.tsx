@@ -6,6 +6,7 @@ import {
   CircleDashed,
   Download,
   Globe2,
+  FileUp,
   Radio,
   Server,
   ShieldCheck,
@@ -15,7 +16,8 @@ import { type API, time, useResource } from "./api";
 import { Wait } from "./common";
 import { saveJSON } from "./export";
 
-export type Section = "launch" | "people" | "settings" | "company" | "activity";
+export type Section =
+  "launch" | "people" | "settings" | "company" | "activity" | "template";
 interface Status {
   organization: string;
   site: Site | null;
@@ -305,6 +307,12 @@ function Checklist({
           max={steps.length}
           aria-label="Подтверждённые пункты"
         />
+        <button
+          className="secondary launch-import"
+          onClick={() => go("template")}
+        >
+          <FileUp /> Настроить из файла
+        </button>
         <ol>
           {steps.map(({ title, passed: ok, description, section }) => (
             <li key={title}>

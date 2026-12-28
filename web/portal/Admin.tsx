@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Templates } from "./Templates";
 import { Activity } from "./Activity";
 import { Launch, type Section } from "./Launch";
 import {
@@ -184,6 +185,7 @@ export function Admin({ api, session }: PageProps) {
   const [section, setSection] = useState<Section>("launch");
   const [notice, setNotice] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const [applied, setApplied] = useState(0);
   const data = task.data;
   const reload = async (msg: string) => {
     await task.load();
@@ -224,7 +226,9 @@ export function Admin({ api, session }: PageProps) {
           <button
             key={id}
             type="button"
-            aria-pressed={section === id}
+            aria-pressed={
+              section === id || (section === "template" && id === "launch")
+            }
             onClick={() => {
               setNotice("");
               setSection(id);
@@ -240,8 +244,21 @@ export function Admin({ api, session }: PageProps) {
       {section === "launch" && (
         <Launch key={refresh} api={api} go={setSection} />
       )}
+      {section === "template" && (
+        <Templates
+          key={refresh}
+          api={api}
+          back={() => setSection("launch")}
+          done={async () => {
+            company.refresh();
+            setApplied((n) => n + 1);
+            setSection("launch");
+            await reload("Шаблон применён. Профиль и условия сохранены.");
+          }}
+        />
+      )}
       <div hidden={section !== "company"}>
-        <Company api={api} />
+        <Company key={applied} api={api} />
       </div>
       {data ? (
         <>
@@ -250,7 +267,7 @@ export function Admin({ api, session }: PageProps) {
           )}
           <div hidden={section !== "settings"}>
             <Settings
-              key={data.policy.revision}
+              key={applied + "-" + data.policy.revision}
               api={api}
               value={data.policy}
               configured={data.configured}

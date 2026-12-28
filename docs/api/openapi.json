@@ -356,6 +356,50 @@
         "title": "Advice",
         "type": "object"
       },
+      "ApplyTemplate": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm_shorter_retention": {
+            "title": "Confirm Shorter Retention",
+            "type": "boolean"
+          },
+          "installation": {
+            "format": "uuid4",
+            "title": "Installation",
+            "type": "string"
+          },
+          "organization": {
+            "pattern": "^[a-z0-9_-]{2,40}$",
+            "title": "Organization",
+            "type": "string"
+          },
+          "policy_revision": {
+            "maximum": 2000000000.0,
+            "minimum": 1.0,
+            "title": "Policy Revision",
+            "type": "integer"
+          },
+          "profile_revision": {
+            "maximum": 2000000000.0,
+            "minimum": 0.0,
+            "title": "Profile Revision",
+            "type": "integer"
+          },
+          "template": {
+            "$ref": "#/components/schemas/Template"
+          }
+        },
+        "required": [
+          "organization",
+          "installation",
+          "profile_revision",
+          "policy_revision",
+          "template",
+          "confirm_shorter_retention"
+        ],
+        "title": "ApplyTemplate",
+        "type": "object"
+      },
       "Artifact": {
         "properties": {
           "file": {
@@ -2263,16 +2307,16 @@
           }
         },
         "required": [
-          "revision",
-          "nodes",
           "grant_seconds",
           "report_days",
           "monthly_cap",
-          "pilot",
           "setup_minor",
           "line_minor",
           "minute_minor",
           "visit_minor",
+          "revision",
+          "nodes",
+          "pilot",
           "allowed_clients",
           "integration"
         ],
@@ -2927,6 +2971,64 @@
         "title": "Series",
         "type": "object"
       },
+      "ServiceTerms": {
+        "additionalProperties": false,
+        "properties": {
+          "grant_seconds": {
+            "maximum": 600.0,
+            "minimum": 30.0,
+            "title": "Grant Seconds",
+            "type": "integer"
+          },
+          "line_minor": {
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Line Minor",
+            "type": "integer"
+          },
+          "minute_minor": {
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Minute Minor",
+            "type": "integer"
+          },
+          "monthly_cap": {
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Monthly Cap",
+            "type": "integer"
+          },
+          "report_days": {
+            "maximum": 14.0,
+            "minimum": 1.0,
+            "title": "Report Days",
+            "type": "integer"
+          },
+          "setup_minor": {
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Setup Minor",
+            "type": "integer"
+          },
+          "visit_minor": {
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Visit Minor",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "grant_seconds",
+          "report_days",
+          "monthly_cap",
+          "setup_minor",
+          "line_minor",
+          "minute_minor",
+          "visit_minor"
+        ],
+        "title": "ServiceTerms",
+        "type": "object"
+      },
       "SessionInfo": {
         "additionalProperties": false,
         "properties": {
@@ -3186,6 +3288,123 @@
           "invitations"
         ],
         "title": "TeamInfo",
+        "type": "object"
+      },
+      "Template": {
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "const": "setup.v1",
+            "title": "Format",
+            "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/Profile"
+          },
+          "terms": {
+            "$ref": "#/components/schemas/ServiceTerms"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Unit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "format",
+          "profile",
+          "terms",
+          "unit"
+        ],
+        "title": "Template",
+        "type": "object"
+      },
+      "TemplateState": {
+        "additionalProperties": false,
+        "properties": {
+          "installation": {
+            "format": "uuid4",
+            "title": "Installation",
+            "type": "string"
+          },
+          "organization": {
+            "pattern": "^[a-z0-9_-]{2,40}$",
+            "title": "Organization",
+            "type": "string"
+          },
+          "policy_revision": {
+            "maximum": 2000000000.0,
+            "minimum": 1.0,
+            "title": "Policy Revision",
+            "type": "integer"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Profile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profile_revision": {
+            "maximum": 2000000000.0,
+            "minimum": 0.0,
+            "title": "Profile Revision",
+            "type": "integer"
+          },
+          "terms": {
+            "$ref": "#/components/schemas/ServiceTerms"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Unit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "organization",
+          "installation",
+          "profile_revision",
+          "policy_revision",
+          "profile",
+          "terms",
+          "unit"
+        ],
+        "title": "TemplateState",
+        "type": "object"
+      },
+      "Unit": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "digits": {
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "title": "Digits",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "digits"
+        ],
+        "title": "Unit",
         "type": "object"
       },
       "UnitChoice": {
@@ -4243,6 +4462,183 @@
           }
         ],
         "summary": "Readiness"
+      }
+    },
+    "/api/v1/company/template": {
+      "get": {
+        "operationId": "template_state_api_v1_company_template_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Template State"
+      },
+      "put": {
+        "operationId": "apply_template_api_v1_company_template_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyTemplate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Apply Template"
+      }
+    },
+    "/api/v1/company/template/preview": {
+      "post": {
+        "operationId": "check_template_api_v1_company_template_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Template"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Template"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Check Template"
       }
     },
     "/api/v1/enrollments/activate": {

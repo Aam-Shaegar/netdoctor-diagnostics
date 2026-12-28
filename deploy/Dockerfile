@@ -27,6 +27,7 @@ RUN python -m pip install --no-cache-dir --no-deps --only-binary=:all: -r server
 COPY common/publication.py common/signals.py common/site.py ./common/
 COPY server/ ./server/
 COPY --from=browser /work/dist/portal ./dist/portal
+COPY --from=browser /work/dist/studio ./dist/studio
 COPY --from=browser /work/dist/install ./dist/install
 USER 10001:10001
 CMD ["python","-m","uvicorn","server.app:factory","--factory","--host","0.0.0.0","--port","8710","--no-proxy-headers","--no-access-log","--limit-concurrency","128"]

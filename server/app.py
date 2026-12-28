@@ -10,7 +10,7 @@ import psycopg_pool
 from cryptography.fernet import InvalidToken
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError, ResponseValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
@@ -181,6 +181,13 @@ def create(
     root = Path(__file__).resolve().parents[1] / "dist"
     app.include_router(install_routes(publication, point))
     app.include_router(company_routes(Company(service, site)))
+    studio = root / "studio" / "NetDoctor.html"
+    if studio.is_file():
+
+        @app.get("/portal/NetDoctor.html", include_in_schema=False)
+        def download_studio() -> FileResponse:
+            return FileResponse(studio, filename=studio.name, media_type="application/octet-stream")
+
     for page in ("portal", "install"):
         if (root / page).is_dir():
             app.mount("/" + page, StaticFiles(directory=root / page, html=True), name=page)
