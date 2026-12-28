@@ -35,6 +35,7 @@ CMD ["python","-m","uvicorn","server.app:factory","--factory","--host","0.0.0.0"
 FROM application AS operator
 COPY deploy/__init__.py deploy/roles.sql deploy/compose.*.yaml deploy/*.Caddyfile ./deploy/
 COPY deploy/company/*.py ./deploy/company/
+COPY deploy/offline.py ./deploy/
 ENTRYPOINT ["python","-m","deploy.company"]
 CMD ["--help"]
 

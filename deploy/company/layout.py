@@ -33,6 +33,18 @@ def compose(layout: str, options: dict[str, str]) -> bytes:
     return content.encode()
 
 
+def local_images(document: bytes, kind: str, edge: str) -> bytes:
+    text, gateways = re.subn(
+        r"(?m)^( +image: )caddy:[a-z0-9.-]+@sha256:[a-f0-9]{64}$",
+        rf"\g<1>{edge}",
+        document.decode(),
+    )
+    text, pulls = re.subn(r"(?m)^( +)(image: .+)$", r"\1\2\n\1pull_policy: never", text)
+    if gateways != (0 if kind == "observer" else 1) or pulls != gateways + 1:
+        raise SetupError("Состав образов не совпал с описанием площадки")
+    return text.encode()
+
+
 def config(plan: Deployment, node: str, publication: str | None = None) -> dict[str, bytes]:
     if node not in NODES:
         raise SetupError("Неизвестный тип сервера")
@@ -65,7 +77,10 @@ def config(plan: Deployment, node: str, publication: str | None = None) -> dict[
                 {"ND_PUBLICATION_DIR": "./publication", "ND_PUBLICATION_KEY": publication},
             )
     prefix = f"name: netdoctor-{plan.environment}-{node}\n"
-    out["compose.yaml"] = prefix.encode() + compose(kind, values)
+    document = compose(kind, values)
+    if plan.edge:
+        document = local_images(document, kind, plan.edge)
+    out["compose.yaml"] = prefix.encode() + document
     return out
 
 
@@ -270,7 +285,7 @@ def create(
     with TemporaryDirectory(dir=dest.parent) as tmp:
         path = Path(tmp) / "deployment"
         path.mkdir(mode=0o700)
-        private(path / "plan.json", plan.model_dump_json(indent=2).encode())
+        private(path / "plan.json", plan.model_dump_json(indent=2, exclude_none=True).encode())
         for node, data in files.items():
             (path / node).mkdir(mode=0o700)
             for name, value in config(plan, node, public).items():

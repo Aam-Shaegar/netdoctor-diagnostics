@@ -109,7 +109,7 @@ def network(project):
         subprocess.run(["docker", "network", "rm", uid], check=True, stdout=subprocess.DEVNULL)
 
 
-def layout(base: Path, project, subnet):
+def layout(base: Path, project, subnet, installer=None):
     uid, gid = os.getuid(), os.getgid()
     if not uid or not gid:
         raise ValueError("Стенд запускается от непривилегированного пользователя")
@@ -117,7 +117,9 @@ def layout(base: Path, project, subnet):
     env = json.loads(source.read_text())
     env.update(uid=uid, gid=gid, east=str(subnet[51]), west=str(subnet[52]))
     source.write_text(json.dumps(env))
-    create(source, materials, root)
+    local = installer(base, env) if installer else None
+    if not local:
+        create(source, materials, root)
     plan = Deployment.load(source)
     user = f"{uid}:{gid}"
     for label in ("owner", "password"):
@@ -127,6 +129,12 @@ def layout(base: Path, project, subnet):
         "init": container(user, "initialize"),
         "inspect": container(user, "probe"),
     }
+    if local:
+        for actor in ("init", "inspect"):
+            services[actor].pop("build")
+            services[actor].update(
+                image=local["operator"], pull_policy="never", platform=local["platform"]
+            )
     services["init"]["volumes"] += [
         mount(root, "/kit", True),
         mount(base / "owner", "/owner"),
@@ -144,6 +152,11 @@ def layout(base: Path, project, subnet):
         config = configuration(root / node)
         for label, spec in config["services"].items():
             public = label == "edge"
+            target = "edge" if public else "application" if node == "cabinet" else "point"
+            if local:
+                assert spec["image"] == local[target] and spec["pull_policy"] == "never"
+                assert "build" not in spec
+                spec["platform"] = local["platform"]
             identifier = node + "-edge" if public else "worker" if label == "worker" else node
             spec.pop("network_mode", None)
             spec.pop("networks", None)
@@ -160,13 +173,13 @@ def layout(base: Path, project, subnet):
                 spec["network_mode"] = "service:" + node
                 spec["depends_on"] = {node: {"condition": "service_healthy"}}
             else:
-                target = "application" if node == "cabinet" else "point"
-                spec.pop("image")
-                spec["build"] = {
-                    "context": str(Path.cwd()),
-                    "dockerfile": "deploy/Dockerfile",
-                    "target": target,
-                }
+                if not local:
+                    spec.pop("image")
+                    spec["build"] = {
+                        "context": str(Path.cwd()),
+                        "dockerfile": "deploy/Dockerfile",
+                        "target": target,
+                    }
                 if node in OBSERVERS:
                     spec["networks"] = {"default": {"ipv4_address": getattr(plan, node)}}
                     spec["command"] += ["--ca-file", "/trust"]
@@ -185,19 +198,20 @@ def layout(base: Path, project, subnet):
     return file
 
 
-def main():
-    for image in images().values():
+def run(installer=None):
+    for image in [images()["postgres"]] if installer else images().values():
         ensure(image)
     project = "netdoctor-staging-" + secrets.token_hex(7)
     with tempfile.TemporaryDirectory() as work, network(project) as subnet:
-        file = layout(Path(work), project, subnet)
+        file = layout(Path(work), project, subnet, installer)
         prefix = ["docker", "compose", "-p", project, "-f", file]
 
         def compose(*args, check=True):
             subprocess.run([*prefix, *args], check=check, timeout=420)
 
         try:
-            compose("--profile", "tools", "build", "--quiet")
+            if not installer:
+                compose("--profile", "tools", "build", "--quiet")
             compose("up", "--no-build", "--wait", "-d", "postgres")
             compose("run", "--rm", "--no-deps", "init")
             compose("up", "--no-build", "--wait", "--wait-timeout", "120", "-d")
@@ -213,8 +227,9 @@ def main():
             compose("ps", "-a", check=False)
             raise
         finally:
-            compose("--profile", "tools", "down", "--volumes", "--rmi", "local")
+            extra = [] if installer else ["--rmi", "local"]
+            compose("--profile", "tools", "down", "--volumes", *extra)
 
 
 if __name__ == "__main__":
-    main()
+    run()

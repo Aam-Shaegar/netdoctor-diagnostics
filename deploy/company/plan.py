@@ -9,6 +9,7 @@ from pydantic import Field, field_validator, model_validator
 from common.files import protected
 from common.signals import Body
 from common.site import Site, dns_name
+from deploy.offline import NAMES, manifest, references
 
 Account = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{1,39}$")]
 Image = Annotated[str, Field(min_length=76, max_length=360)]
@@ -58,22 +59,18 @@ class DataSource(Body):
 
 
 class Deployment(Body):
-    format: Literal["deployment.v1"]
+    format: Literal["deployment.v1", "deployment.offline.v1"]
     environment: Literal["staging", "production"]
     site: Site
     database: DataSource
     administrator: str = Field(pattern=r"^[a-z0-9_-]{2,40}$")
     application: Image
     point: Image
+    edge: Image | None = None
     east: str
     west: str
     uid: int = Field(default=10001, ge=1, le=2_147_483_647, strict=True)
     gid: int = Field(default=10001, ge=1, le=2_147_483_647, strict=True)
-
-    @field_validator("application", "point")
-    @classmethod
-    def pinned(cls, value: str) -> str:
-        return image_address(value)
 
     @field_validator("east", "west")
     @classmethod
@@ -94,6 +91,7 @@ class Deployment(Body):
 
     @model_validator(mode="after")
     def separate(self) -> Self:
+        self.check_images()
         if self.site.local or any(
             urlsplit(url).port for url in (self.site.service, self.site.alpha, self.site.beta)
         ):
@@ -101,6 +99,29 @@ class Deployment(Body):
         if self.east == self.west or self.point[-64:] == self.application[-64:]:
             raise ValueError("Проверьте разные площадки и разные образы процессов")
         return self
+
+    def check_images(self) -> None:
+        if self.format == "deployment.v1":
+            image_address(self.application)
+            image_address(self.point)
+            if self.edge is not None:
+                raise ValueError("Шлюз поставки с реестром закреплён в Compose")
+            return
+        arches = set()
+        digests = set()
+        for role in ("application", "point", "edge"):
+            match = NAMES.fullmatch(getattr(self, role) or "")
+            if not match or match[2] != role or len(set(match[3])) == 1:
+                raise ValueError("Для отдельной поставки нужны точные имена трёх локальных образов")
+            arches.add(match[1])
+            digests.add(match[3])
+        if len(arches) != 1 or len(digests) != 3:
+            raise ValueError("Нужны разные образы одной архитектуры")
+
+    def verify_bundle(self, bundle: Path) -> None:
+        wanted = references(manifest(bundle))
+        if any(getattr(self, key) != wanted[key] for key in ("application", "point", "edge")):
+            raise ValueError("План рассчитан на другую сборку")
 
     @classmethod
     def load(cls, source: Path) -> Self:
@@ -113,7 +134,7 @@ class Deployment(Body):
         return str(urlsplit(origin).hostname)
 
 
-def wizard() -> Deployment:
+def wizard(bundle: Path | None = None) -> Deployment:
     def ask(title: str, default: str = "") -> str:
         hint = f" [{default}]" if default else ""
         return input(title + hint + " > ").strip() or default
@@ -122,6 +143,7 @@ def wizard() -> Deployment:
         address = ask(title).removesuffix("/")
         return address if "://" in address else "https://" + address
 
+    names = references(manifest(bundle)) if bundle else None
     print("Только параметры площадок. Пароли и ключи вводить не нужно.")
     mode = ask("Среда (staging или production)", "staging")
     site = Site(
@@ -140,14 +162,15 @@ def wizard() -> Deployment:
     )
     return Deployment.model_validate(
         {
-            "format": "deployment.v1",
+            "format": "deployment.offline.v1" if names else "deployment.v1",
             "environment": mode,
             "site": site,
             "database": source,
             "administrator": owner,
             "east": ask("Выходной IP наблюдателя east"),
             "west": ask("Выходной IP наблюдателя west"),
-            "application": ask("Образ кабинета с @sha256"),
-            "point": ask("Образ узла с @sha256"),
+            "application": names["application"] if names else ask("Образ кабинета с @sha256"),
+            "point": names["point"] if names else ask("Образ узла с @sha256"),
+            "edge": names["edge"] if names else None,
         }
     )

@@ -62,6 +62,10 @@ def inspect_deployment():
         assert not status["installers"]
         for page in ("/portal/", "/install/"):
             assert http.get(page).status_code == 200
+        studio = http.get("/portal/NetDoctor.html").raise_for_status()
+        assert studio.headers["content-disposition"].startswith("attachment;")
+        assert studio.headers["content-type"] == "application/octet-stream"
+        assert studio.content == Path("dist/studio/NetDoctor.html").read_bytes()
         for internal in ("/metrics", "/health/ready", "/internal/v1/witness"):
             assert http.get(internal).status_code == 404
         for url in (plan.site.alpha, plan.site.beta):

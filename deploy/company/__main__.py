@@ -28,6 +28,8 @@ def inputs() -> argparse.Namespace:
     build.add_argument("--plan", type=Path, required=True)
     build.add_argument("--certificates", type=Path, required=True)
     build.add_argument("--out", type=Path, required=True)
+    for subcommand in (draft, build):
+        subcommand.add_argument("--bundle", type=Path, help="Опись автономной серверной поставки")
     build.add_argument(
         "--previous",
         type=Path,
@@ -68,10 +70,12 @@ def inputs() -> argparse.Namespace:
 def run() -> None:
     args = inputs()
     if args.action == "wizard":
-        private(args.out, wizard().model_dump_json(indent=2).encode())
+        private(args.out, wizard(args.bundle).model_dump_json(indent=2, exclude_none=True).encode())
         print("План записан. Проверьте адреса и идентификаторы образов, затем запустите prepare.")
         return
     if args.action in {"prepare", "check"}:
+        if args.action == "prepare" and args.bundle:
+            Deployment.load(args.plan).verify_bundle(args.bundle)
         days = (
             create(
                 args.plan,

@@ -1,5 +1,4 @@
 import argparse
-import gzip
 import json
 import re
 import secrets
@@ -9,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 from deploy.preview.launch import TARGETS, architecture, digest, engine, identity, tag
+from release.images import save_images
 
 
 def postgres(source: Path) -> str:
@@ -65,13 +65,7 @@ def package_images(source: Path, root: Path, machine: str) -> dict[str, str]:
         images[target] = signature
         aliases.append(alias)
         print(f"Проверен образ {target}", flush=True)
-    with subprocess.Popen(["docker", "image", "save", *aliases], stdout=subprocess.PIPE) as export:
-        if export.stdout is None:
-            raise RuntimeError("Упаковка не запущена")
-        with gzip.GzipFile(root / "images.tar.gz", "wb", compresslevel=5, mtime=0) as writer:
-            shutil.copyfileobj(export.stdout, writer, 1024 * 1024)
-        if export.wait() != 0:
-            raise RuntimeError("Проверка экспорта Docker завершилась ошибкой")
+    save_images(aliases, root / "images.tar.gz")
     return images
 
 

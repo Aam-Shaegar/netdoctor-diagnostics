@@ -20,6 +20,7 @@
 !deploy/roles.sql
 !deploy/provision.py
 !deploy/prepare.py
+!deploy/offline.py
 !deploy/preview/__init__.py
 !deploy/preview/seed.py
 !deploy/preview/episode.json
